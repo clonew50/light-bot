@@ -2625,6 +2625,140 @@ test('plugins/rich.js acts as interactive Command Studio/Composer with AIRich, c
 	assert.ok(sourcesHelp.includes('╰──────'));
 });
 
+test('AI agent prevents TTS/plugin repeat loops, isBotGeneratedMessage catches interactiveMessage cards, and enable/st/device plugins work', async () => {
+	const { runAiAgent, isBotGeneratedMessage, clearAiAgentMemory } = await import('../lib/aiAgent.js');
+	const { default: enablePlugin } = await import('../plugins/main-enable.js');
+	const { default: audioStickerPlugin } = await import('../plugins/sticker-audiosticker.js');
+	const { default: devicePlugin } = await import('../plugins/info-device.js');
+	const { default: stickerReactPlugin } = await import('../plugins/س.js');
+
+	// 1. isBotGeneratedMessage detects interactiveMessage cards and fromMe TTS output
+	assert.equal(
+		isBotGeneratedMessage(
+			{
+				isBaileys: false,
+				mtype: 'interactiveMessage',
+				key: { id: 'ACF299999999' },
+				message: { interactiveMessage: { header: { title: '🎙️ مخرج الصوت الذكي (TTS)' }, body: { text: 'test' } } },
+			},
+			{}
+		),
+		true
+	);
+	assert.equal(
+		isBotGeneratedMessage(
+			{
+				isBaileys: false,
+				fromMe: true,
+				key: { id: 'ACF288888888' },
+				text: '🎙️ مخرج الصوت الذكي (TTS)\n╭───┈「 🎙️ تـم تـولـيـد الـتـعـلـيـق الـصـوتـي 」┈───╮',
+			},
+			{}
+		),
+		true
+	);
+
+	// 2. runAiAgent deduplicates repeated run_bot_plugin calls (e.g. TTS) across turns
+	const { sock, sent } = createConnectedFakeSock();
+	const grpJid = '120363000777888@g.us';
+	const userJid = '201055443322@s.whatsapp.net';
+	global.db = { data: { users: { [userJid]: { registered: true, limit: 10 } }, chats: { [grpJid]: {} }, settings: {}, stats: {} } };
+
+	const origPlugins = global.plugins;
+	const origApiKey = process.env.GEMINI_API_KEY;
+	clearAiAgentMemory();
+	let ttsExecCount = 0;
+
+	try {
+		delete process.env.GEMINI_API_KEY;
+		global.plugins = {
+			'tts-stub.js': Object.assign(
+				async (m, { conn, text }) => {
+					ttsExecCount++;
+					await conn.sendMessage(m.chat, { audio: Buffer.from('OggS'), mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+					await conn.sendButton(m.chat, { title: '🎙️ مخرج الصوت الذكي (TTS)', body: `نص: ${text}`, buttons: [] }, { quoted: m });
+				},
+				{ help: ['انطق <نص>'], tags: ['ai'], command: /^(انطق|tts)$/i }
+			),
+		};
+
+		let llmCalls = 0;
+		const loopFetch = async (url) => {
+			if (String(url).includes('ch.at/v1/chat/completions')) {
+				llmCalls++;
+				// Model keeps trying to invoke the exact same TTS plugin repeatedly
+				return new Response(
+					JSON.stringify({
+						choices: [
+							{
+								message: {
+									role: 'assistant',
+									content: JSON.stringify({
+										tool_calls: [{ name: 'run_bot_plugin', args: { pluginFile: 'tts-stub.js', commandName: 'انطق', text: 'اهلا بكم' } }],
+									}),
+								},
+							},
+						],
+					}),
+					{ status: 200 }
+				);
+			}
+			return new Response('limit', { status: 429 });
+		};
+
+		const res = await runAiAgent(
+			'قول اهلا بكم',
+			{ chat: grpJid, sender: userJid, isGroup: true },
+			{ conn: sock, isOwner: false },
+			{ fetchFn: loopFetch, maxTurns: 6 }
+		);
+
+		assert.equal(ttsExecCount, 1, 'Expected TTS plugin to execute only ONCE despite repeated LLM tool calls');
+		assert.ok(llmCalls <= 2, 'Expected loop to short-circuit cleanly on duplicate tool call');
+		assert.equal(res.text, '');
+		assert.equal(sent.filter((x) => x.content?.ptt).length, 1);
+	} finally {
+		global.plugins = origPlugins;
+		clearAiAgentMemory();
+		if (origApiKey === undefined) delete process.env.GEMINI_API_KEY;
+		else process.env.GEMINI_API_KEY = origApiKey;
+	}
+
+	// 3. Verify .enable nsfw / .disable nsfw
+	const enableReplies = [];
+	const mockM = {
+		chat: grpJid,
+		sender: userJid,
+		isGroup: true,
+		reply: (t) => enableReplies.push(t),
+	};
+	global.db.data.settings['bot@s.whatsapp.net'] = {};
+	await enablePlugin(mockM, {
+		conn: { user: { jid: 'bot@s.whatsapp.net' } },
+		usedPrefix: '.',
+		command: 'enable',
+		args: ['nsfw'],
+		isOwner: true,
+		isAdmin: true,
+	});
+	assert.equal(global.db.data.chats[grpJid].nsfw, true);
+	await enablePlugin(mockM, {
+		conn: { user: { jid: 'bot@s.whatsapp.net' } },
+		usedPrefix: '.',
+		command: 'disable',
+		args: ['nsfw'],
+		isOwner: true,
+		isAdmin: true,
+	});
+	assert.equal(global.db.data.chats[grpJid].nsfw, false);
+
+	// 4. Verify .st, .جهاز, and س.js owner=false
+	assert.ok(audioStickerPlugin.command.test('st'));
+	assert.ok(devicePlugin.command.test('جهاز'));
+	assert.equal(stickerReactPlugin.owner, false);
+});
+
+
 
 
 
