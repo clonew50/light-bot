@@ -1211,11 +1211,12 @@ ${SHARED_HEAD_ASSETS}
  * INSTALL RENDER JS (Admin main bot pairing box)
  * ===================================================================== */
 export const INSTALL_RENDER_JS = `${CODE_TILES_HELPER_JS}
-function formatPairErr(err){
+function formatPairErr(err, cooldownSec){
   const raw = String(err || '').trim();
   if(!raw) return '';
-  if(/rate-overlimit/i.test(raw)){
-    return 'فرض واتساب تقييداً مؤقتاً لكثرة طلبات كود الربط (rate-overlimit). انتظر 1-2 دقيقة ثم اضغط إصدار كود الربط، أو اختر رمز QR.';
+  if(/rate-?overlimit/i.test(raw)){
+    const waitHint = cooldownSec > 0 ? ('انتظر ' + cooldownSec + ' ثانية') : 'انتظر 1-2 دقيقة';
+    return 'فرض واتساب تقييداً مؤقتاً لكثرة طلبات كود الربط (rate-overlimit). ' + waitHint + ' ثم اضغط إصدار كود الربط الآن، أو اختر رمز QR.';
   }
   return 'تعذر إصدار كود الربط: ' + raw;
 }
@@ -1225,8 +1226,11 @@ function renderInstall(d){
   const activeId = document.activeElement ? document.activeElement.id : '';
   if(activeId === 'lm' || activeId === 'ph') return;
   const showQr = d.loginMode === 'qr' && !!d.qr;
-  const sig = [!!d.connected, d.pairingCode || '', d.pairingError || '', showQr ? '1' : '0', d.loginMode || '', d.configuredPhone || ''].join('|');
-  if(window._lastInstallSig === sig) return;
+  const cooldownSec = d.pairingCooldownUntil && d.pairingCooldownUntil > Date.now()
+    ? Math.max(1, Math.ceil((d.pairingCooldownUntil - Date.now()) / 1000))
+    : 0;
+  const sig = [!!d.connected, d.pairingCode || '', d.pairingError || '', cooldownSec > 0 ? 'cd' : '', showQr ? '1' : '0', d.loginMode || '', d.configuredPhone || ''].join('|');
+  if(window._lastInstallSig === sig && cooldownSec === 0) return;
   window._lastInstallSig = sig;
   if(d.connected){
     box.innerHTML = '<div class="ok-banner">البوت الأساسي متصل بالواتساب بنجاح ✓ — لتغيير الرقم استخدم <b>إعادة ضبط الجلسة</b>.</div>';
@@ -1244,11 +1248,15 @@ function renderInstall(d){
     html += '<div class="pair-stage"><div class="hint" style="text-align:center">امسح رمز QR من تطبيق واتساب:</div><div class="qr-frame" id="qr"></div></div>';
   }
   if(d.pairingError && d.loginMode !== 'qr' && !d.pairingCode){
-    html += '<div class="banner err">' + esc(formatPairErr(d.pairingError)) + '</div>';
+    html += '<div class="banner err">' + esc(formatPairErr(d.pairingError, cooldownSec)) + '</div>';
   } else if(!d.pairingCode && !showQr){
-    html += (d.loginMode === 'code' && !d.configuredPhone)
-      ? '<div class="hint">أدخل رقم البوت بالرمز الدولي ثم اضغط <b>إصدار كود الربط</b>.</div>'
-      : '<div class="hint">بانتظار استجابة خادم واتساب لإصدار ' + (d.loginMode === 'qr' ? 'رمز QR' : 'كود الربط') + '...</div>';
+    if(d.loginMode === 'qr'){
+      html += '<div class="hint">بانتظار استجابة خادم واتساب لإصدار رمز QR...</div>';
+    } else if(!d.configuredPhone){
+      html += '<div class="hint">أدخل رقم البوت بالرمز الدولي ثم اضغط <b>إصدار كود الربط الآن</b>.</div>';
+    } else {
+      html += '<div class="hint">جاهز للربط بالرقم <b class="ltr mono">' + esc(d.configuredPhone) + '</b> — اضغط <b>إصدار كود الربط الآن</b> عند استعدادك لإدخاله في واتساب (تم إيقاف الطلب التلقائي عند التشغيل لتفادي rate-overlimit).</div>';
+    }
   }
   html += '<div style="margin-top:16px"><div class="form-row">'
      + '<div class="field"><label for="lm">طريقة الربط</label>'
@@ -1257,7 +1265,7 @@ function renderInstall(d){
      + '<div class="field"><label for="ph">رقم البوت الأساسي</label>'
      + '<input id="ph" class="ltr mono" value="' + esc(d.configuredPhone) + '" placeholder="201505xxxxxx"></div></div>'
      + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
-     + '<button type="button" class="primary sm" onclick="pairMainNow()">إصدار كود الربط الآن</button>'
+     + '<button type="button" id="pairMainBtn" class="primary sm"' + (cooldownSec > 0 ? ' disabled' : '') + ' onclick="pairMainNow()">' + (cooldownSec > 0 ? ('انتظر ' + cooldownSec + 'ث') : 'إصدار كود الربط الآن') + '</button>'
      + '<button type="button" class="btn sm" onclick="applyLogin()">حفظ وتطبيق الطريقة</button>'
      + '<button type="button" class="btn sm ghost" onclick="refresh()">تحديث</button></div></div>';
   box.innerHTML = html;
@@ -1633,7 +1641,9 @@ async function logout(){
 
 ${IJS}
 
+let pairMainBusy = false;
 function pairMainNow(){
+  if(pairMainBusy) return;
   const phone = ($('ph') && $('ph').value || '').trim();
   const mode = ($('lm') && $('lm').value) || 'code';
   if(mode === 'qr'){
@@ -1641,14 +1651,27 @@ function pairMainNow(){
     return;
   }
   const el = $('ctrlMsg');
+  const btn = $('pairMainBtn');
+  pairMainBusy = true;
+  if(btn) btn.disabled = true;
+  if(el) el.textContent = 'جاري إصدار كود الربط...';
   api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({action:'pair-main',phone,loginMode:mode})})
     .then(r => {
-      if(r.error){ if(el) el.textContent = '⚠ ' + r.error; toast(r.error, 'err'); }
-      else { const txt = r.pairingCode ? ('كود الربط: ' + r.pairingCode) : (r.message || 'تم'); if(el) el.textContent = txt; toast(txt, 'ok'); }
+      if(r.error){
+        const msg = /rate-?overlimit/i.test(r.error) ? formatPairErr(r.error, r.cooldownSeconds || 0) : r.error;
+        if(el) el.textContent = '⚠ ' + msg;
+        toast(msg, 'err');
+      } else {
+        const txt = r.pairingCode ? ('كود الربط: ' + r.pairingCode) : (r.message || 'تم');
+        if(el) el.textContent = txt;
+        toast(txt, 'ok');
+      }
+      window._lastInstallSig = '';
       refresh();
     })
-    .catch(e => { if(el) el.textContent = '⚠ ' + e.message; refresh(); });
+    .catch(e => { if(el) el.textContent = '⚠ ' + e.message; refresh(); })
+    .finally(() => { pairMainBusy = false; if(btn) btn.disabled = false; });
 }
 function applyLogin(){
   const phone = ($('ph') && $('ph').value || '').trim();

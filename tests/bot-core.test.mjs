@@ -3160,11 +3160,109 @@ test('lib/viewOnce.js adopts xhclintohn/Baileys view-once detection (ptv/spoiler
 	assert.deepEqual(Browsers.android('Chrome'), ['Chrome', 'Android', '']);
 });
 
+test('lib/pairingManager.js prevents boot auto-pair spam, coalesces clicks, and enforces rate-overlimit cooldown', async () => {
+	const {
+		createMainPairingCoordinator,
+		isRateOverlimitError,
+		normalizePairingPhone,
+		shouldAutoPairOnBoot,
+	} = await import('../lib/pairingManager.js');
 
+	assert.equal(normalizePairingPhone('002001505362172'), '201505362172');
+	assert.equal(shouldAutoPairOnBoot({ registered: false, loginMode: 'code', envAutoPair: undefined }), false);
+	assert.equal(shouldAutoPairOnBoot({ registered: false, loginMode: 'code', envAutoPair: '0' }), false);
+	assert.equal(shouldAutoPairOnBoot({ registered: false, loginMode: 'qr', envAutoPair: '1' }), false);
+	assert.equal(shouldAutoPairOnBoot({ registered: true, loginMode: 'code', envAutoPair: '1' }), false);
+	assert.equal(shouldAutoPairOnBoot({ registered: false, loginMode: 'code', envAutoPair: '1' }), true);
 
+	assert.equal(isRateOverlimitError(new Error('rate-overlimit')), true);
+	assert.equal(isRateOverlimitError({ output: { statusCode: 429 } }), true);
+	assert.equal(isRateOverlimitError(new Error('Connection Closed')), false);
 
+	const cooldownFile = path.join(os.tmpdir(), `pair-cooldown-test-${Date.now()}.json`);
+	let fakeNow = 1_000_000;
+	try {
+		const coord = createMainPairingCoordinator({
+			cooldownFile,
+			rateLimitCooldownMs: 60_000,
+			nowFn: () => fakeNow,
+		});
 
+		// 1. Concurrent clicks coalesce into a single WhatsApp pairing request
+		let issueCalls = 0;
+		const [c1, c2] = await Promise.all([
+			coord.requestCode({
+				phone: '201505362172',
+				issueCode: async () => {
+					issueCalls += 1;
+					await new Promise((r) => setTimeout(r, 15));
+					return 'ABCD1234';
+				},
+			}),
+			coord.requestCode({
+				phone: '201505362172',
+				issueCode: async () => {
+					issueCalls += 1;
+					return 'ZZZZ9999';
+				},
+			}),
+		]);
+		assert.equal(issueCalls, 1);
+		assert.equal(c1, 'ABCD-1234');
+		assert.equal(c2, 'ABCD-1234');
 
+		// 2. rate-overlimit sets cooldown for same phone, blocks repeat call, persists to disk, allows different phone
+		let errorCalls = 0;
+		await assert.rejects(
+			() =>
+				coord.requestCode({
+					phone: '201505362172',
+					issueCode: async () => {
+						errorCalls += 1;
+						throw new Error('rate-overlimit');
+					},
+				}),
+			/rate-overlimit/i
+		);
+		assert.equal(errorCalls, 1);
+		assert.ok(coord.getCooldownRemainingSec('201505362172') >= 59);
 
+		// Reload from disk (simulates server restart) -> still enforces cooldown without calling WhatsApp
+		const coordAfterRestart = createMainPairingCoordinator({
+			cooldownFile,
+			rateLimitCooldownMs: 60_000,
+			nowFn: () => fakeNow + 10_000,
+		});
+		await assert.rejects(
+			() =>
+				coordAfterRestart.requestCode({
+					phone: '201505362172',
+					issueCode: async () => {
+						errorCalls += 1;
+						return 'SHOULDNT';
+					},
+				}),
+			/rate-overlimit/i
+		);
+		assert.equal(errorCalls, 1, 'must NOT call WhatsApp during active rate-overlimit cooldown');
 
+		// Different phone is not blocked
+		const otherCode = await coordAfterRestart.requestCode({
+			phone: '201099887766',
+			issueCode: async () => 'EFGH5678',
+		});
+		assert.equal(otherCode, 'EFGH-5678');
 
+		// After cooldown expires, original phone works again
+		fakeNow += 65_000;
+		const recoveredCode = await coordAfterRestart.requestCode({
+			phone: '201505362172',
+			issueCode: async () => 'WXYZ4321',
+		});
+		assert.equal(recoveredCode, 'WXYZ-4321');
+	} finally {
+		try {
+			fs.rmSync(cooldownFile, { force: true });
+		} catch {}
+	}
+});

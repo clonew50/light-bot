@@ -31,6 +31,7 @@ import useSQLite from './lib/useSQLite.js';
 import { readPanelConfig, startWebPanel, pushPanelEvent } from './system/webPanel.js';
 import { setSubBotEventLogger, restoreSubBots } from './system/subBots.js';
 import { applyUpdate } from './system/autoUpdate.mjs';
+import { createMainPairingCoordinator, normalizePairingPhone, shouldAutoPairOnBoot } from './lib/pairingManager.js';
 
 const { Browsers, fetchLatestWaWebVersion, makeCacheableSignalKeyStore } = global.baileys;
 
@@ -101,20 +102,24 @@ const loginMode = panelCfg.loginMode === 'qr' ? 'qr' : 'code';
 if (panelCfg.phone) global.pairingNumber = panelCfg.phone;
 
 function normalizeMainPhone(raw) {
-	let s = String(raw || '').trim();
-	if (s.includes('@')) s = s.split('@')[0];
-	if (s.includes(':')) s = s.split(':')[0];
-	let d = s.replace(/[^0-9]/g, '');
-	if (d.startsWith('00') && d.length >= 10) d = d.slice(2);
-	if (/^200(1[0125]\d{8})$/.test(d)) d = '20' + d.slice(3);
-	return d;
+	return normalizePairingPhone(raw);
 }
+
+const pairingCoordinator = createMainPairingCoordinator({
+	cooldownFile: path.resolve('./sessions/pairing-cooldown.json'),
+	rateLimitCooldownMs: 120_000,
+});
+global.clearMainPairingCooldown = () => {
+	pairingCoordinator.clearCooldown();
+	if (global.__panelState) global.__panelState.pairingCooldownUntil = 0;
+};
 
 global.__panelState = {
 	connection: 'starting',
 	lastQR: null,
 	pairingCode: null,
 	pairingError: null,
+	pairingCooldownUntil: pairingCoordinator.getRateLimitUntil(normalizeMainPhone(global.pairingNumber)),
 	phone: normalizeMainPhone(global.pairingNumber),
 	mode: loginMode,
 	startedAt: Date.now(),
@@ -150,44 +155,53 @@ let handshakeReadyPromise = new Promise((resolve) => {
 global.conn = makeWASocket(connectionOptions);
 
 global.issueMainPairingCode = async (phoneRaw) => {
-	const phone = normalizeMainPhone(phoneRaw || global.pairingNumber);
-	if (!phone || phone.startsWith('0') || phone.length < 6 || phone.length > 15) {
-		throw new Error('رقم الهاتف غير صالح — أدخل الرقم بالرمز الدولي بدون أصفار زائدة');
-	}
-	if (global.conn?.authState?.creds?.registered) {
-		throw new Error('البوت مسجل بالفعل. أعد ضبط الجلسة أولاً لتغيير الرقم.');
-	}
-	global.__panelState.phone = phone;
-	global.__panelState.pairingError = null;
-	await Promise.race([
-		handshakeReadyPromise,
-		new Promise((resolve) => {
-			const t = setTimeout(resolve, 4500);
-			t.unref?.();
-		}),
-	]);
-	try {
-		global.conn.cancelPairingCode?.();
-		let code = await global.conn.requestPairingCode(phone);
-		code = code?.match(/.{1,4}/g)?.join('-') || code;
-		global.__panelState.pairingCode = code;
-		global.__panelState.pairingError = null;
-		global.__panelState.lastQR = null;
-		console.log(chalk.black(chalk.bgGreen('Your Pairing Code : ')), chalk.black(chalk.white(code)));
-		pushPanelEvent('كود الربط: ' + code);
-		return code;
-	} catch (e) {
-		const errMsg = e?.message || String(e);
-		global.__panelState.pairingError = errMsg;
-		throw e;
-	}
+	const targetPhone = normalizeMainPhone(phoneRaw || global.pairingNumber);
+	const registered = Boolean(global.conn?.authState?.creds?.registered);
+	return pairingCoordinator.requestCode({
+		phone: targetPhone,
+		registered,
+		ensureReady: async () => {
+			global.__panelState.phone = targetPhone;
+			global.__panelState.pairingError = null;
+			if (global.__panelState.connection === 'close' && typeof global.reloadHandler === 'function') {
+				await global.reloadHandler(true);
+			}
+			await Promise.race([
+				handshakeReadyPromise,
+				new Promise((resolve) => {
+					const t = setTimeout(resolve, 6000);
+					t.unref?.();
+				}),
+			]);
+		},
+		issueCode: async (normalizedPhone) => {
+			global.conn.cancelPairingCode?.();
+			return global.conn.requestPairingCode(normalizedPhone);
+		},
+		onSuccess: (code) => {
+			global.__panelState.pairingCode = code;
+			global.__panelState.pairingError = null;
+			global.__panelState.pairingCooldownUntil = 0;
+			global.__panelState.lastQR = null;
+			console.log(chalk.black(chalk.bgGreen('Your Pairing Code : ')), chalk.black(chalk.white(code)));
+			pushPanelEvent('كود الربط: ' + code);
+		},
+		onError: (e, meta) => {
+			const errMsg = e?.message || String(e);
+			global.__panelState.pairingError = errMsg;
+			global.__panelState.pairingCooldownUntil = meta?.rateLimitUntil || 0;
+			if (meta?.rateLimited) {
+				pushPanelEvent('تم تقييد طلبات كود الربط مؤقتاً (rate-overlimit)');
+			}
+		},
+	});
 };
 
 if (!global.conn.authState.creds.registered) {
 	if (loginMode === 'qr') {
 		console.log(chalk.bgWhite(chalk.blue('QR mode — امسح الرمز من لوحة التحكم')));
 		pushPanelEvent('وضع QR — بانتظار المسح من اللوحة');
-	} else {
+	} else if (shouldAutoPairOnBoot({ registered: false, loginMode })) {
 		console.log(chalk.bgWhite(chalk.blue('Generating code...')));
 		Promise.race([
 			handshakeReadyPromise,
@@ -203,6 +217,9 @@ if (!global.conn.authState.creds.registered) {
 				console.error('[PAIRING]', errMsg);
 				pushPanelEvent('تعذر إصدار كود الربط تلقائياً: ' + errMsg);
 			});
+	} else {
+		console.log(chalk.cyan('[PAIRING] Standby: اضغط "إصدار كود الربط الآن" من لوحة التحكم عند الحاجة (تم تعطيل الطلب التلقائي عند التشغيل لتفادي rate-overlimit).'));
+		pushPanelEvent('جاهز للربط — اضغط «إصدار كود الربط الآن» من لوحة الإدارة');
 	}
 }
 
@@ -266,9 +283,11 @@ async function connectionUpdate(update) {
 		global.__panelState.connection = connection;
 		if (connection === 'open') {
 			handshakeReadyResolve?.();
+			pairingCoordinator.clearCooldown();
 			global.__panelState.connectedAt = Date.now();
 			global.__panelState.pairingCode = null;
 			global.__panelState.pairingError = null;
+			global.__panelState.pairingCooldownUntil = 0;
 			global.__panelState.lastQR = null;
 			if (global.conn?.user?.id) {
 				global.conn.user.jid = global.conn.decodeJid(global.conn.user.id);

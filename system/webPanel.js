@@ -683,6 +683,7 @@ function getClientInfo(client) {
 		commit: currentCommit(),
 		pairingCode: st.pairingCode || null,
 		pairingError: st.pairingError || null,
+		pairingCooldownUntil: st.pairingCooldownUntil || 0,
 		qr: st.lastQR || null,
 		maintenance: isMaintenanceActive(),
 		autoUpdateIntervalMin: Number(process.env.AUTO_UPDATE_INTERVAL_MIN) || 60,
@@ -1227,6 +1228,10 @@ export async function handleWebRequest(req, res, client, options = {}) {
 								return;
 							}
 							st.stopped = false;
+							st.pairingCode = null;
+							st.pairingError = null;
+							st.pairingCooldownUntil = 0;
+							global.clearMainPairingCooldown?.();
 							if (typeof global.restartBot === 'function') global.restartBot('panel-reset');
 						})().catch((e) => pushEvent('خطأ إعادة الضبط: ' + (e?.message || e)));
 					}, 500);
@@ -1274,7 +1279,15 @@ export async function handleWebRequest(req, res, client, options = {}) {
 						}
 						return sendJson(res, 200, { ok: true, pairingCode: code });
 					} catch (e) {
-						return sendJson(res, 400, { ok: false, error: e?.message || String(e) });
+						const errMsg = e?.message || String(e);
+						const status = e?.rateLimited ? 429 : 400;
+						return sendJson(res, status, {
+							ok: false,
+							error: errMsg,
+							rateLimited: Boolean(e?.rateLimited),
+							cooldownSeconds: Number(e?.cooldownSeconds || 0),
+							rateLimitUntil: Number(e?.rateLimitUntil || st.pairingCooldownUntil || 0),
+						});
 					}
 				}
 
@@ -1285,6 +1298,9 @@ export async function handleWebRequest(req, res, client, options = {}) {
 					if (phone) panelCfg.phone = phone;
 					else if (!json?.phone) panelCfg.phone = '';
 					savePanelConfig(panelCfg);
+					st.pairingError = null;
+					st.pairingCode = null;
+					st.lastQR = null;
 					pushEvent('تم تغيير طريقة الربط إلى: ' + loginMode + (phone ? ' — ' + phone : ''));
 					sendJson(res, 200, { ok: true, message: 'تم الحفظ. جاري إعادة التشغيل...', pendingRestart: true });
 					setTimeout(() => {
