@@ -1262,6 +1262,11 @@ export async function handleWebRequest(req, res, client, options = {}) {
 					if (!phone) {
 						return sendJson(res, 400, { ok: false, error: 'رقم الهاتف غير صالح — أدخله بالرمز الدولي بدون 0' });
 					}
+					if (panelCfg.loginMode !== 'code' || panelCfg.phone !== phone) {
+						panelCfg.loginMode = 'code';
+						panelCfg.phone = phone;
+						savePanelConfig(panelCfg);
+					}
 					try {
 						if (activeConn?.authState?.creds?.registered) {
 							return sendJson(res, 400, { ok: false, error: 'البوت مسجل بالفعل. أعد ضبط الجلسة أولاً.' });
@@ -1274,10 +1279,11 @@ export async function handleWebRequest(req, res, client, options = {}) {
 							code = await activeConn.requestPairingCode(phone);
 							code = code?.match(/.{1,4}/g)?.join('-') || code;
 							st.pairingCode = code;
+							st.pairingError = null;
 							st.lastQR = null;
 							pushEvent('تم إصدار كود الربط: ' + code);
 						}
-						return sendJson(res, 200, { ok: true, pairingCode: code });
+						return sendJson(res, 200, { ok: true, pairingCode: code, phone, loginMode: 'code' });
 					} catch (e) {
 						const errMsg = e?.message || String(e);
 						const status = e?.rateLimited ? 429 : 400;

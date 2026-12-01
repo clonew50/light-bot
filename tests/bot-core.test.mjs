@@ -3266,3 +3266,68 @@ test('lib/pairingManager.js prevents boot auto-pair spam, coalesces clicks, and 
 		} catch {}
 	}
 });
+
+test('Browsers.macOS Chrome uses canonical CHROME companion_platform_id and webPanel pair-main updates panel state cleanly', async () => {
+	const { Browsers, getCompanionPlatformId } = await import('baileys');
+	assert.equal(getCompanionPlatformId(Browsers.macOS('Chrome')), '1');
+	assert.equal(getCompanionPlatformId(Browsers.android('Chrome')), '9');
+
+	const tmpCfg = path.join(os.tmpdir(), `panel-pair-test-${Date.now()}.json`);
+	const tmpBugs = path.join(os.tmpdir(), `bugs-pair-test-${Date.now()}.json`);
+	process.env.PANEL_CONFIG_FILE = tmpCfg;
+	process.env.BUG_REPORTS_FILE = tmpBugs;
+	global.db = { data: { users: {}, chats: {}, stats: {}, settings: {}, subBots: {} } };
+	global.__panelState = { connection: 'connecting', pairingCode: null, pairingError: 'stale', lastQR: null };
+
+	const { sock } = createConnectedFakeSock();
+	sock.authState = { creds: { registered: false }, keys: sock.authState?.keys };
+	sock.requestPairingCode = async (p) => {
+		assert.equal(p, '201505362172');
+		return 'MNOP5678';
+	};
+	sock.cancelPairingCode = () => false;
+
+	const server = http.createServer((req, res) => handleWebRequest(req, res, sock));
+	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const { port } = server.address();
+	const base = `http://127.0.0.1:${port}`;
+	try {
+		await fetch(`${base}/admin`);
+		const cfg = JSON.parse(fs.readFileSync(tmpCfg, 'utf8'));
+		const loginRes = await fetch(`${base}/login`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: new URLSearchParams({ password: cfg.password }).toString(),
+			redirect: 'manual',
+		});
+		const pwCookie = loginRes.headers.get('set-cookie')?.split(';')[0];
+
+		const pairRes = await fetch(`${base}/api/action`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', Cookie: pwCookie },
+			body: JSON.stringify({ action: 'pair-main', phone: '201505362172', loginMode: 'code' }),
+		});
+		assert.equal(pairRes.status, 200);
+		const pairJson = await pairRes.json();
+		assert.equal(pairJson.ok, true);
+		assert.equal(pairJson.pairingCode, 'MNOP-5678');
+		assert.equal(pairJson.phone, '201505362172');
+		assert.equal(pairJson.loginMode, 'code');
+
+		const statusRes = await fetch(`${base}/api/status`, { headers: { Cookie: pwCookie } });
+		const statusJson = await statusRes.json();
+		assert.equal(statusJson.pairingCode, 'MNOP-5678');
+		assert.equal(statusJson.pairingError, null);
+		assert.equal(statusJson.loginMode, 'code');
+	} finally {
+		server.close();
+		server.closeAllConnections?.();
+		try {
+			fs.rmSync(tmpCfg, { force: true });
+			fs.rmSync(tmpBugs, { force: true });
+		} catch {}
+		delete process.env.PANEL_CONFIG_FILE;
+		delete process.env.BUG_REPORTS_FILE;
+	}
+});
+

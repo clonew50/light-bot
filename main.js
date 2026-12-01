@@ -126,6 +126,11 @@ global.__panelState = {
 };
 
 const { state, saveCreds } = await useSQLite('sessions');
+if (!state.creds.registered && (state.creds.me || state.creds.pairingCode)) {
+	delete state.creds.me;
+	delete state.creds.pairingCode;
+	await saveCreds();
+}
 const { version } = await fetchLatestWaWebVersion();
 
 const connectionOptions = {
@@ -135,7 +140,7 @@ const connectionOptions = {
 	},
 	version,
 	logger: pino({ level: 'silent' }),
-	browser: typeof Browsers.android === 'function' ? Browsers.android('Chrome') : ['Chrome', 'Android', ''],
+	browser: typeof Browsers.macOS === 'function' ? Browsers.macOS('Chrome') : ['Mac OS', 'Chrome', '14.4.1'],
 	generateHighQualityLinkPreview: true,
 	syncFullHistory: false,
 	markOnlineOnConnect: true,
@@ -163,13 +168,21 @@ global.issueMainPairingCode = async (phoneRaw) => {
 		ensureReady: async () => {
 			global.__panelState.phone = targetPhone;
 			global.__panelState.pairingError = null;
-			if (global.__panelState.connection === 'close' && typeof global.reloadHandler === 'function') {
+			global.__panelState.pairingCode = null;
+			const hasDirtyCreds = !state.creds.registered && Boolean(state.creds.me || state.creds.pairingCode);
+			if (hasDirtyCreds) {
+				delete state.creds.me;
+				delete state.creds.pairingCode;
+				await saveCreds();
+			}
+			const socketClosed = global.__panelState.connection === 'close' || !global.conn?.ws?.isOpen;
+			if ((hasDirtyCreds || socketClosed) && typeof global.reloadHandler === 'function') {
 				await global.reloadHandler(true);
 			}
 			await Promise.race([
 				handshakeReadyPromise,
 				new Promise((resolve) => {
-					const t = setTimeout(resolve, 6000);
+					const t = setTimeout(resolve, 10000);
 					t.unref?.();
 				}),
 			]);
@@ -186,12 +199,20 @@ global.issueMainPairingCode = async (phoneRaw) => {
 			console.log(chalk.black(chalk.bgGreen('Your Pairing Code : ')), chalk.black(chalk.white(code)));
 			pushPanelEvent('كود الربط: ' + code);
 		},
-		onError: (e, meta) => {
+		onError: async (e, meta) => {
+			if (!state.creds.registered && (state.creds.me || state.creds.pairingCode)) {
+				delete state.creds.me;
+				delete state.creds.pairingCode;
+				await saveCreds().catch(() => {});
+			}
 			const errMsg = e?.message || String(e);
+			global.__panelState.pairingCode = null;
 			global.__panelState.pairingError = errMsg;
 			global.__panelState.pairingCooldownUntil = meta?.rateLimitUntil || 0;
 			if (meta?.rateLimited) {
 				pushPanelEvent('تم تقييد طلبات كود الربط مؤقتاً (rate-overlimit)');
+			} else {
+				pushPanelEvent('فشل إصدار كود الربط: ' + errMsg);
 			}
 		},
 	});
@@ -347,6 +368,11 @@ global.reloadHandler = async function (restartConn) {
 
 	if (restartConn) {
 		const oldChats = global.conn.chats;
+		if (!state.creds.registered && (state.creds.me || state.creds.pairingCode)) {
+			delete state.creds.me;
+			delete state.creds.pairingCode;
+			await saveCreds().catch(() => {});
+		}
 		try {
 			global.conn.ws.close();
 		} catch {}

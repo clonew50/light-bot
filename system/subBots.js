@@ -197,7 +197,7 @@ async function startSubBotSocket(phone, { waitForHandshake = false } = {}) {
 		},
 		...(version ? { version } : {}),
 		logger: pino({ level: 'silent' }),
-		browser: typeof Browsers.android === 'function' ? Browsers.android('Chrome') : ['Chrome', 'Android', ''],
+		browser: typeof Browsers.macOS === 'function' ? Browsers.macOS('Chrome') : ['Mac OS', 'Chrome', '14.4.1'],
 		generateHighQualityLinkPreview: true,
 		syncFullHistory: false,
 		markOnlineOnConnect: true,

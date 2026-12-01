@@ -1644,12 +1644,16 @@ ${IJS}
 let pairMainBusy = false;
 function pairMainNow(){
   if(pairMainBusy) return;
-  const phone = ($('ph') && $('ph').value || '').trim();
-  const mode = ($('lm') && $('lm').value) || 'code';
+  const phoneEl = $('ph');
+  const modeEl = $('lm');
+  const phone = (phoneEl && phoneEl.value || '').trim();
+  const mode = (modeEl && modeEl.value) || 'code';
   if(mode === 'qr'){
     applyLogin();
     return;
   }
+  if(phoneEl && document.activeElement === phoneEl) phoneEl.blur();
+  if(modeEl && document.activeElement === modeEl) modeEl.blur();
   const el = $('ctrlMsg');
   const btn = $('pairMainBtn');
   pairMainBusy = true;
@@ -1666,6 +1670,17 @@ function pairMainNow(){
         const txt = r.pairingCode ? ('كود الربط: ' + r.pairingCode) : (r.message || 'تم');
         if(el) el.textContent = txt;
         toast(txt, 'ok');
+        if(r.pairingCode){
+          window._lastInstallSig = '';
+          renderInstall({
+            connected: false,
+            pairingCode: r.pairingCode,
+            pairingError: null,
+            pairingCooldownUntil: 0,
+            loginMode: 'code',
+            configuredPhone: r.phone || phone
+          });
+        }
       }
       window._lastInstallSig = '';
       refresh();
