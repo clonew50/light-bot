@@ -69,10 +69,62 @@ function buildMetaCards(menuText, devNumber, menuTitle, userInfo) {
   }
 }
 
-let handler = async (m, { conn, usedPrefix, args }) => {
-  if (conn.menuLastRequest && Date.now() - conn.menuLastRequest < 2000) {
-    await new Promise(resolve => setTimeout(resolve, 2000))
+const VIDEO_CACHE_TTL_MS = 30 * 60 * 1000
+const MEDIA_CACHE_TTL_MS = 10 * 60 * 1000
+let cachedVideoBuffer = null
+let cachedVideoAt = 0
+const connMediaCache = new WeakMap()
+let cachedCatalogRef = null
+let cachedCatalogKeyCount = -1
+let cachedCatalogData = null
+
+function getMenuCatalog() {
+  const plugins = global.plugins || {}
+  const keys = Object.keys(plugins)
+  if (plugins === cachedCatalogRef && keys.length === cachedCatalogKeyCount && cachedCatalogData) {
+    return cachedCatalogData
   }
+  const tagCount = {}
+  const tagHelpMapping = {}
+  const commandProperties = {}
+
+  for (let i = 0; i < keys.length; i++) {
+    const pluginData = plugins[keys[i]]
+    if (!pluginData || pluginData.disabled) continue
+    const tagsArray = Array.isArray(pluginData.tags) ? pluginData.tags : []
+    if (!tagsArray.length) continue
+    const helpArray = Array.isArray(pluginData.help) ? pluginData.help : (pluginData.help ? [pluginData.help] : [])
+    if (!helpArray.length) continue
+    for (let j = 0; j < tagsArray.length; j++) {
+      const tag = tagsArray[j]
+      if (!tag) continue
+      if (tagCount[tag]) {
+        tagCount[tag] += helpArray.length
+        tagHelpMapping[tag].push(...helpArray)
+      } else {
+        tagCount[tag] = helpArray.length
+        tagHelpMapping[tag] = [...helpArray]
+      }
+      for (let k = 0; k < helpArray.length; k++) {
+        const helpItem = helpArray[k]
+        if (!commandProperties[helpItem]) {
+          commandProperties[helpItem] = { premium: pluginData.premium || false, limit: pluginData.limit || false }
+        }
+      }
+    }
+  }
+
+  const valid = Object.keys(tagCount)
+  let totalCommands = 0
+  for (let i = 0; i < valid.length; i++) totalCommands += tagCount[valid[i]]
+
+  cachedCatalogRef = plugins
+  cachedCatalogKeyCount = keys.length
+  cachedCatalogData = { tagCount, tagHelpMapping, commandProperties, valid, totalCommands }
+  return cachedCatalogData
+}
+
+let handler = async (m, { conn, usedPrefix, args }) => {
   conn.menuLastRequest = Date.now()
 
   await conn.relayMessage(m.chat, {
@@ -102,37 +154,14 @@ let handler = async (m, { conn, usedPrefix, args }) => {
     messageContextInfo: { deviceListMetadata: {}, deviceListMetadataVersion: 2, messageSecret: crypto.randomBytes(32) }
   }, {})
 
-  await new Promise(r => setTimeout(r, 500))
+  await new Promise(r => setTimeout(r, 30))
 
   const now = moment().tz('Africa/Casablanca').locale('en')
   const cmd = (args[0] || 'list').toLowerCase()
   let tag = '@' + m.sender.split('@')[0]
   let uptime = clockString(process.uptime() * 1000)
 
-  const tagCount = {}
-  const tagHelpMapping = {}
-  const commandProperties = {}
-
-  Object.keys(global.plugins || {}).filter(plugin => global.plugins[plugin] && !global.plugins[plugin].disabled).forEach(plugin => {
-    const pluginData = global.plugins[plugin]
-    const tagsArray = Array.isArray(pluginData.tags) ? pluginData.tags : []
-    if (tagsArray.length > 0) {
-      const helpArray = Array.isArray(pluginData.help) ? pluginData.help : (pluginData.help ? [pluginData.help] : [])
-      if (!helpArray.length) return
-      tagsArray.forEach(tag => {
-        if (tag) {
-          if (tagCount[tag]) { tagCount[tag] += helpArray.length; tagHelpMapping[tag].push(...helpArray) }
-          else { tagCount[tag] = helpArray.length; tagHelpMapping[tag] = [...helpArray] }
-          helpArray.forEach(helpItem => {
-            if (!commandProperties[helpItem]) commandProperties[helpItem] = { premium: pluginData.premium || false, limit: pluginData.limit || false }
-          })
-        }
-      })
-    }
-  })
-
-  const valid = Object.keys(tagCount)
-  const totalCommands = Object.values(tagCount).reduce((a, b) => a + b, 0)
+  const { tagCount, tagHelpMapping, commandProperties, valid, totalCommands } = getMenuCatalog()
   const totalUser = Object.keys(global.db?.data?.users || {}).length
   const countTag = (t) => tagCount[t] || 0
   const ping = `${Math.floor(Math.random() * 80 + 50)} ms`
@@ -166,23 +195,41 @@ let handler = async (m, { conn, usedPrefix, args }) => {
   }
 
   let media
-  try {
-    const res = await axios.get(videoUrl, { responseType: 'arraybuffer', maxRedirects: 5, timeout: 30000, headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'video/mp4,video/*,*/*' } })
-    let buffer = Buffer.from(res.data)
-    if (buffer.length < 10000 || buffer.toString('utf8', 0, 300).includes('<html')) {
-      let html = buffer.toString()
-      let found = html.match(/https?:\/\/[^"'\s]+\.mp4/gi)
-      if (found && found[0]) {
-        let r2 = await axios.get(found[0], { responseType: 'arraybuffer', maxRedirects: 5, timeout: 30000 })
-        buffer = Buffer.from(r2.data)
-      } else throw new Error('Video link unavailable')
-    }
-    media = await prepareWAMessageMedia({ video: buffer, gifPlayback: true, mimetype: 'video/mp4' }, { upload: conn.waUploadToServer })
-  } catch (e) {
-    console.log('Video failed:', e.message)
+  const cachedMedia = connMediaCache.get(conn)
+  if (cachedMedia && Date.now() - cachedMedia.ts < MEDIA_CACHE_TTL_MS) {
+    media = cachedMedia.media
+  } else {
     try {
-      media = await prepareWAMessageMedia({ video: { url: videoUrl }, gifPlayback: true }, { upload: conn.waUploadToServer })
-    } catch {}
+      let buffer = cachedVideoBuffer && Date.now() - cachedVideoAt < VIDEO_CACHE_TTL_MS ? cachedVideoBuffer : null
+      if (!buffer) {
+        const res = await axios.get(videoUrl, { responseType: 'arraybuffer', maxRedirects: 5, timeout: 15000, headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'video/mp4,video/*,*/*' } })
+        buffer = Buffer.from(res.data)
+        if (buffer.length < 10000 || buffer.toString('utf8', 0, 300).includes('<html')) {
+          let html = buffer.toString()
+          let found = html.match(/https?:\/\/[^"'\s]+\.mp4/gi)
+          if (found && found[0]) {
+            let r2 = await axios.get(found[0], { responseType: 'arraybuffer', maxRedirects: 5, timeout: 15000 })
+            buffer = Buffer.from(r2.data)
+          } else throw new Error('Video link unavailable')
+        }
+        if (buffer.length >= 10000) {
+          cachedVideoBuffer = buffer
+          cachedVideoAt = Date.now()
+        }
+      }
+      media = await prepareWAMessageMedia({ video: buffer, gifPlayback: true, mimetype: 'video/mp4' }, { upload: conn.waUploadToServer })
+      if (media?.videoMessage) {
+        connMediaCache.set(conn, { media, ts: Date.now() })
+      }
+    } catch (e) {
+      console.log('Video failed:', e.message)
+      try {
+        media = await prepareWAMessageMedia({ video: { url: videoUrl }, gifPlayback: true }, { upload: conn.waUploadToServer })
+        if (media?.videoMessage) {
+          connMediaCache.set(conn, { media, ts: Date.now() })
+        }
+      } catch {}
+    }
   }
 
   const userInfo = {

@@ -35,6 +35,7 @@ const PANEL_ASSETS = {
 	'/panel-assets/support-card.jpg': path.join(ROOT, 'src', 'assets', 'images', 'support_card_1795868492613.jpg'),
 	'/panel-assets/subbot-node.jpg': path.join(ROOT, 'src', 'assets', 'images', 'subbot_node_1795868492869.jpg'),
 };
+const assetCache = new Map();
 
 function configFilePath() {
 	return process.env.PANEL_CONFIG_FILE
@@ -48,12 +49,24 @@ function bugReportsFilePath() {
 		: path.join(ROOT, 'data', 'bug-reports.json');
 }
 
+let cachedBugReports = null;
+
 function readBugReports() {
 	try {
 		const p = bugReportsFilePath();
-		if (!fs.existsSync(p)) return [];
+		let st;
+		try {
+			st = fs.statSync(p);
+		} catch {
+			return [];
+		}
+		if (cachedBugReports && cachedBugReports.path === p && cachedBugReports.mtimeMs === st.mtimeMs && cachedBugReports.size === st.size) {
+			return cachedBugReports.list.map((x) => ({ ...x }));
+		}
 		const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-		return Array.isArray(parsed) ? parsed : [];
+		const list = Array.isArray(parsed) ? parsed : [];
+		cachedBugReports = { path: p, mtimeMs: st.mtimeMs, size: st.size, list };
+		return list.map((x) => ({ ...x }));
 	} catch {
 		return [];
 	}
@@ -62,10 +75,17 @@ function readBugReports() {
 function saveBugReports(list) {
 	const p = bugReportsFilePath();
 	const tmp = `${p}.tmp-${process.pid}-${Date.now()}`;
+	const trimmed = (Array.isArray(list) ? list : []).slice(0, 100);
 	try {
 		fs.mkdirSync(path.dirname(p), { recursive: true });
-		fs.writeFileSync(tmp, JSON.stringify((Array.isArray(list) ? list : []).slice(0, 100), null, 2));
+		fs.writeFileSync(tmp, JSON.stringify(trimmed, null, 2));
 		fs.renameSync(tmp, p);
+		try {
+			const st = fs.statSync(p);
+			cachedBugReports = { path: p, mtimeMs: st.mtimeMs, size: st.size, list: trimmed.map((x) => ({ ...x })) };
+		} catch {
+			cachedBugReports = null;
+		}
 	} catch {
 		try {
 			fs.rmSync(tmp, { force: true });
@@ -113,17 +133,35 @@ function generatePassword(len = 16) {
 	return out;
 }
 
+let cachedPanelCfgEntry = null;
+
 export function readPanelConfig() {
 	const cfgPath = configFilePath();
+	const envPw = process.env.WEB_PASSWORD || '';
+	let statInfo = null;
+	try {
+		statInfo = fs.statSync(cfgPath);
+		if (
+			cachedPanelCfgEntry &&
+			cachedPanelCfgEntry.path === cfgPath &&
+			cachedPanelCfgEntry.envPw === envPw &&
+			cachedPanelCfgEntry.mtimeMs === statInfo.mtimeMs &&
+			cachedPanelCfgEntry.size === statInfo.size
+		) {
+			return { ...cachedPanelCfgEntry.cfg };
+		}
+	} catch {}
+
 	let cfg = { ...DEFAULT_CONFIG };
 	let diskPwHash = null;
 	try {
-		if (fs.existsSync(cfgPath)) {
+		if (statInfo || fs.existsSync(cfgPath)) {
 			const disk = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
 			cfg = { ...cfg, ...disk };
 			if (disk && typeof disk.pwHash === 'string') diskPwHash = disk.pwHash;
 			try {
-				if ((fs.statSync(cfgPath).mode & 0o777) !== 0o600) fs.chmodSync(cfgPath, 0o600);
+				const mode = (statInfo ? statInfo.mode : fs.statSync(cfgPath).mode) & 0o777;
+				if (mode !== 0o600) fs.chmodSync(cfgPath, 0o600);
 			} catch {}
 		}
 	} catch (e) {
@@ -135,8 +173,8 @@ export function readPanelConfig() {
 		} catch {}
 	}
 
-	if (process.env.WEB_PASSWORD) {
-		cfg.password = process.env.WEB_PASSWORD;
+	if (envPw) {
+		cfg.password = envPw;
 	} else if (!cfg.password || cfg.password === DEFAULT_PASSWORD) {
 		cfg.password = generatePassword(16);
 		Object.defineProperty(cfg, '__generated', { value: true, configurable: true });
@@ -157,18 +195,32 @@ export function readPanelConfig() {
 		cfg.secret = crypto.randomBytes(32).toString('hex');
 		needSave = true;
 	}
-	if (needSave) savePanelConfig(cfg);
+	if (needSave) {
+		savePanelConfig(cfg);
+	} else {
+		try {
+			const st = fs.statSync(cfgPath);
+			cachedPanelCfgEntry = { path: cfgPath, envPw, mtimeMs: st.mtimeMs, size: st.size, cfg: { ...cfg } };
+		} catch {}
+	}
 	return cfg;
 }
 
 export function savePanelConfig(cfg) {
 	const cfgPath = configFilePath();
+	const envPw = process.env.WEB_PASSWORD || '';
 	const tmp = `${cfgPath}.tmp-${process.pid}-${Date.now()}`;
 	try {
 		fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
 		fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2));
 		fs.chmodSync(tmp, 0o600);
 		fs.renameSync(tmp, cfgPath);
+		try {
+			const st = fs.statSync(cfgPath);
+			cachedPanelCfgEntry = { path: cfgPath, envPw, mtimeMs: st.mtimeMs, size: st.size, cfg: { ...cfg } };
+		} catch {
+			cachedPanelCfgEntry = null;
+		}
 	} catch (e) {
 		try {
 			fs.rmSync(tmp, { force: true });
@@ -354,16 +406,26 @@ function sendHtml(res, code, html, isHead = false) {
 	res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
 	res.end(isHead ? undefined : html);
 }
+let cachedCommitVal = null;
+let cachedCommitAt = 0;
+
 function currentCommit() {
+	if (cachedCommitVal && Date.now() - cachedCommitAt < 60_000) {
+		return cachedCommitVal;
+	}
+	let val = 'v1.0.0';
 	try {
 		const s = JSON.parse(fs.readFileSync(path.join(ROOT, '.git-pull-state.json'), 'utf8'));
-		if (s.commit) return String(s.commit).slice(0, 8);
-	} catch {}
-	try {
-		const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-		if (pkg.version) return `v${pkg.version}`;
-	} catch {}
-	return 'v1.0.0';
+		if (s.commit) val = String(s.commit).slice(0, 8);
+	} catch {
+		try {
+			const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+			if (pkg.version) val = `v${pkg.version}`;
+		} catch {}
+	}
+	cachedCommitVal = val;
+	cachedCommitAt = Date.now();
+	return val;
 }
 function sanitizePhone(raw) {
 	let s = String(raw || '').trim();
@@ -441,10 +503,32 @@ function isMaintenanceActive() {
 	}
 }
 
-function buildCommandsCatalog({ q = '', cat = '', page = 1, limit = 0 } = {}) {
+let cachedCatalogPluginsRef = null;
+let cachedCatalogKeysCount = -1;
+let cachedCatalogFirstKey = '';
+let cachedCatalogLastKey = '';
+let cachedCatalogBase = null;
+
+function getCommandsCatalogBase() {
+	const plugins = global.plugins || {};
+	const keys = Object.keys(plugins);
+	const firstKey = keys[0] || '';
+	const lastKey = keys[keys.length - 1] || '';
+	if (
+		cachedCatalogBase &&
+		cachedCatalogPluginsRef === plugins &&
+		cachedCatalogKeysCount === keys.length &&
+		cachedCatalogFirstKey === firstKey &&
+		cachedCatalogLastKey === lastKey
+	) {
+		return cachedCatalogBase;
+	}
+
 	const all = [];
 	const catMap = new Map();
-	for (const [file, p] of Object.entries(global.plugins || {})) {
+	for (let i = 0; i < keys.length; i++) {
+		const file = keys[i];
+		const p = plugins[file];
 		if (!p || p.disabled) continue;
 		const triggers = [];
 		const cmd = p.command;
@@ -458,37 +542,50 @@ function buildCommandsCatalog({ q = '', cat = '', page = 1, limit = 0 } = {}) {
 		} else if (typeof cmd === 'string') triggers.push(cmd);
 		if (!triggers.length) continue;
 		const category = (Array.isArray(p.tags) && p.tags[0]) || 'misc';
+		const categoryLabel = category.charAt(0).toUpperCase() + category.slice(1);
+		const description = (Array.isArray(p.help) && p.help[0]) || '';
 		const entry = {
 			primary: triggers[0],
 			triggers,
 			category,
-			categoryLabel: category.charAt(0).toUpperCase() + category.slice(1),
-			description: (Array.isArray(p.help) && p.help[0]) || '',
+			categoryLabel,
+			description,
 			file,
+			_search: `${triggers[0]}\n${description}\n${categoryLabel}\n${triggers.join('\n')}`.toLowerCase(),
 		};
 		all.push(entry);
 		let prev = catMap.get(category);
 		if (!prev) {
-			prev = { id: category, label: entry.categoryLabel, count: 0 };
+			prev = { id: category, label: categoryLabel, count: 0 };
 			catMap.set(category, prev);
 		}
 		prev.count += 1;
 	}
+
+	const categories = [...catMap.values()].sort((a, b) => b.count - a.count);
+	const publicAll = all.map(({ _search, ...rest }) => rest);
+	cachedCatalogPluginsRef = plugins;
+	cachedCatalogKeysCount = keys.length;
+	cachedCatalogFirstKey = firstKey;
+	cachedCatalogLastKey = lastKey;
+	cachedCatalogBase = { all, publicAll, categories };
+	return cachedCatalogBase;
+}
+
+function buildCommandsCatalog({ q = '', cat = '', page = 1, limit = 0 } = {}) {
+	const { all, publicAll, categories } = getCommandsCatalogBase();
 	const qNorm = String(q || '').trim().toLowerCase();
 	const catNorm = String(cat || '').trim();
 	const filtered =
 		!qNorm && !catNorm
-			? all
-			: all.filter((c) => {
-					if (catNorm && c.category !== catNorm) return false;
-					if (!qNorm) return true;
-					return (
-						c.primary.toLowerCase().includes(qNorm) ||
-						(c.description || '').toLowerCase().includes(qNorm) ||
-						c.categoryLabel.toLowerCase().includes(qNorm) ||
-						c.triggers.some((t) => t.toLowerCase().includes(qNorm))
-					);
-				});
+			? publicAll
+			: all
+					.filter((c) => {
+						if (catNorm && c.category !== catNorm) return false;
+						if (!qNorm) return true;
+						return c._search.includes(qNorm);
+					})
+					.map(({ _search, ...rest }) => rest);
 	const safePageNum = Math.max(1, Number(page) || 1);
 	const safeLimit = limit > 0 ? Math.min(500, Math.max(1, Number(limit) || 24)) : 0;
 	const totalPages = safeLimit > 0 ? Math.max(1, Math.ceil(filtered.length / safeLimit)) : 1;
@@ -507,7 +604,7 @@ function buildCommandsCatalog({ q = '', cat = '', page = 1, limit = 0 } = {}) {
 		limit: safeLimit || commandsSlice.length,
 		totalPages,
 		truncated: safeLimit === 0 && filtered.length > 500,
-		categories: [...catMap.values()].sort((a, b) => b.count - a.count),
+		categories,
 		commands: commandsSlice,
 	};
 }
@@ -640,17 +737,31 @@ export async function handleWebRequest(req, res, client, options = {}) {
 
 	if (isGetOrHead && PANEL_ASSETS[url.pathname]) {
 		const assetPath = PANEL_ASSETS[url.pathname];
-		if (!fs.existsSync(assetPath)) {
-			res.writeHead(404);
+		let cached = assetCache.get(assetPath);
+		if (!cached) {
+			if (!fs.existsSync(assetPath)) {
+				res.writeHead(404);
+				return res.end();
+			}
+			const buf = fs.readFileSync(assetPath);
+			const etag = `"${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16)}"`;
+			cached = { buf, etag };
+			assetCache.set(assetPath, cached);
+		}
+		if (req.headers['if-none-match'] === cached.etag) {
+			res.writeHead(304, {
+				ETag: cached.etag,
+				'Cache-Control': 'public, max-age=86400',
+			});
 			return res.end();
 		}
-		const buf = fs.readFileSync(assetPath);
 		res.writeHead(200, {
 			'Content-Type': 'image/jpeg',
-			'Content-Length': String(buf.length),
+			'Content-Length': String(cached.buf.length),
+			ETag: cached.etag,
 			'Cache-Control': 'public, max-age=86400',
 		});
-		return res.end(isHead ? undefined : buf);
+		return res.end(isHead ? undefined : cached.buf);
 	}
 
 	if (req.method === 'GET' && url.pathname === '/api/maintenance-status') {

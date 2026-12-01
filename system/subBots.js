@@ -27,25 +27,44 @@ export function ensureSubBotStore() {
 	return global.db.data.subBots;
 }
 
+let cachedStateMtimeMs = -1;
+let cachedStateSize = -1;
+let cachedStateStoreRef = null;
+
 export function saveSubBotStateToDisk() {
 	try {
 		const store = ensureSubBotStore();
 		fs.writeFileSync(STATE_FILE, JSON.stringify({ subBots: store, mainBot: {} }, null, 2));
+		const st = fs.statSync(STATE_FILE);
+		cachedStateMtimeMs = st.mtimeMs;
+		cachedStateSize = st.size;
+		cachedStateStoreRef = store;
 	} catch {}
 }
 
 export function loadSubBotStateFromDisk() {
 	try {
-		if (!fs.existsSync(STATE_FILE)) return;
+		const store = ensureSubBotStore();
+		let st;
+		try {
+			st = fs.statSync(STATE_FILE);
+		} catch {
+			return;
+		}
+		if (cachedStateStoreRef === store && st.mtimeMs === cachedStateMtimeMs && st.size === cachedStateSize) {
+			return;
+		}
 		const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
 		if (parsed && parsed.subBots && typeof parsed.subBots === 'object') {
-			const store = ensureSubBotStore();
 			for (const [phone, rec] of Object.entries(parsed.subBots)) {
 				if (!store[phone] && rec && typeof rec === 'object') {
 					store[phone] = rec;
 				}
 			}
 		}
+		cachedStateMtimeMs = st.mtimeMs;
+		cachedStateSize = st.size;
+		cachedStateStoreRef = store;
 	} catch {}
 }
 
@@ -186,7 +205,8 @@ async function startSubBotSocket(phone, { waitForHandshake = false } = {}) {
 		keepAliveIntervalMs: 30000,
 		retryRequestDelayMs: 250,
 		maxMsgRetryCount: 5,
-		cachedGroupMetadata: (jid) => entry.sock?.chats?.[jid],
+		cachedGroupMetadata: (jid) => entry.sock?.chats?.[jid]?.metadata,
+		getMessage: async (key) => (key?.id && entry.sock?.loadMessage?.(key.id)?.message) || undefined,
 	};
 
 	const sock = makeWASocket(connectionOptions);

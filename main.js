@@ -138,7 +138,8 @@ const connectionOptions = {
 	keepAliveIntervalMs: 30000,
 	retryRequestDelayMs: 250,
 	maxMsgRetryCount: 5,
-	cachedGroupMetadata: (jid) => global.conn?.chats?.[jid],
+	cachedGroupMetadata: (jid) => global.conn?.chats?.[jid]?.metadata,
+	getMessage: async (key) => (key?.id && global.conn?.loadMessage?.(key.id)?.message) || undefined,
 };
 
 let handshakeReadyResolve = null;
@@ -205,16 +206,53 @@ if (!global.conn.authState.creds.registered) {
 	}
 }
 
+let _lastSavedDbJson = '';
+let _stmtSaveDb = null;
+
+global.saveDatabaseNow = () => {
+	if (!global.db?.data || !global.db?.sqlite) return false;
+	try {
+		if (!_stmtSaveDb) {
+			_stmtSaveDb = global.db.sqlite.prepare('UPDATE database SET data = ? WHERE id = 1');
+		}
+		const serialized = JSON.stringify(global.db.data);
+		if (serialized === _lastSavedDbJson) return false;
+		_stmtSaveDb.run(serialized);
+		_lastSavedDbJson = serialized;
+		return true;
+	} catch (e) {
+		console.error('[DB] Save failed:', e?.message || e);
+		return false;
+	}
+};
+
+async function cleanupOldTempFiles() {
+	const cutoffMs = Date.now() - 3 * 60 * 1000;
+	const folders = [tmpdir(), path.resolve('./tmp')];
+	for (const folder of folders) {
+		try {
+			const entries = await fs.promises.readdir(folder, { withFileTypes: true });
+			for (const entry of entries) {
+				if (!entry.isFile()) continue;
+				const full = path.join(folder, entry.name);
+				try {
+					const st = await fs.promises.stat(full);
+					if (Math.max(st.atimeMs || 0, st.mtimeMs || 0) < cutoffMs) {
+						await fs.promises.unlink(full).catch(() => {});
+					}
+				} catch {}
+			}
+		} catch {}
+	}
+}
+
 if (global.db) {
 	setInterval(() => {
-		if (global.db.data) {
-			global.db.sqlite.prepare('UPDATE database SET data = ? WHERE id = 1').run(JSON.stringify(global.db.data));
-		}
-		if ((global.support || {}).find) {
-			const folders = [tmpdir(), 'tmp'];
-			folders.forEach((folder) => spawn('find', [folder, '-amin', '3', '-type', 'f', '-delete']));
-		}
-	}, 5000);
+		global.saveDatabaseNow();
+	}, 5000).unref?.();
+	setInterval(() => {
+		cleanupOldTempFiles().catch(() => {});
+	}, 5 * 60 * 1000).unref?.();
 }
 
 async function connectionUpdate(update) {
@@ -354,16 +392,29 @@ const pluginFilter = (filename) => /\.js$/.test(filename);
 global.plugins = {};
 
 async function filesInit() {
-	for (const filename of fs.readdirSync(pluginFolder).filter(pluginFilter)) {
-		try {
-			const file = global.__filename(join(pluginFolder, filename));
-			const module = await import(file);
-			global.plugins[filename] = module.default || module;
-		} catch (e) {
-			conn.logger.error('❌ Failed to load plugins ' + filename + ': ' + e);
-			delete global.plugins[filename];
-		}
+	const filenames = fs.readdirSync(pluginFolder).filter(pluginFilter).sort((a, b) => a.localeCompare(b));
+	const loaded = new Array(filenames.length);
+	const CONCURRENCY = 24;
+	for (let i = 0; i < filenames.length; i += CONCURRENCY) {
+		const slice = filenames.slice(i, i + CONCURRENCY);
+		await Promise.all(
+			slice.map(async (filename, offset) => {
+				try {
+					const file = global.__filename(join(pluginFolder, filename));
+					const module = await import(file);
+					loaded[i + offset] = [filename, module.default || module];
+				} catch (e) {
+					conn.logger.error('❌ Failed to load plugins ' + filename + ': ' + e);
+					loaded[i + offset] = null;
+				}
+			})
+		);
 	}
+	const sortedPlugins = {};
+	for (const entry of loaded) {
+		if (entry) sortedPlugins[entry[0]] = entry[1];
+	}
+	global.plugins = sortedPlugins;
 }
 
 filesInit()
@@ -474,7 +525,8 @@ _quickTest()
 
 function closeDB() {
 	try {
-		global.db.sqlite.close();
+		global.saveDatabaseNow?.();
+		global.db?.sqlite?.close();
 		console.log('Database closed');
 	} catch (e) {
 		console.error(e);
@@ -484,5 +536,6 @@ function closeDB() {
 process.on('uncaughtException', console.error);
 process.on('exit', closeDB);
 process.on('SIGINT', closeDB);
+process.on('SIGTERM', closeDB);
 
 // Hi

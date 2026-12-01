@@ -7,24 +7,132 @@ import path from 'path';
 import { unwatchFile, watchFile } from 'fs';
 import chalk from 'chalk';
 
+const PLUGINS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins');
+const CMD_PARSE_RE = /^(\S+)(?:\s+([\s\S]*))?$/;
+const pluginFilenameCache = new Map();
+const commandMatcherCache = new WeakMap();
+const devJidCache = new WeakMap();
+const DEV_JID_TTL_MS = 30 * 60 * 1000;
+
+let cachedOwnerSource = null;
+let cachedOwnerLength = -1;
+let cachedBotDigits = '';
+let cachedOwnerDigits = [];
+
 function escapePrefixRegExp(str) {
 	return String(str).replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
 }
 
-function resolveMatchedPrefix(_prefix, text, botConn) {
-	const prefixCandidates =
-		_prefix instanceof RegExp
-			? [[_prefix.exec(text), _prefix]]
-			: Array.isArray(_prefix)
-				? _prefix.map((p) => {
-						const re = p instanceof RegExp ? p : new RegExp('^' + escapePrefixRegExp(p));
-						return [re.exec(text), re];
-					})
-				: typeof _prefix === 'string'
-					? [[new RegExp('^' + escapePrefixRegExp(_prefix)).exec(text), new RegExp('^' + escapePrefixRegExp(_prefix))]]
-					: [[[], new RegExp()]];
+function extractDigits(jid) {
+	return String(jid || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+}
 
-	return prefixCandidates.find((p) => p[0] && p[0][0]) || prefixCandidates.find((p) => p[1]) || [[], new RegExp()];
+function getPluginFilename(name) {
+	let full = pluginFilenameCache.get(name);
+	if (!full) {
+		full = path.join(PLUGINS_DIR, name);
+		pluginFilenameCache.set(name, full);
+	}
+	return full;
+}
+
+function getOwnerDigits(botDigits) {
+	const ownerArr = Array.isArray(global.owner) ? global.owner : null;
+	const ownerLen = ownerArr ? ownerArr.length : -1;
+	if (ownerArr === cachedOwnerSource && ownerLen === cachedOwnerLength && botDigits === cachedBotDigits) {
+		return cachedOwnerDigits;
+	}
+	const list = [];
+	if (botDigits) list.push(botDigits);
+	if (ownerArr) {
+		for (let i = 0; i < ownerArr.length; i++) {
+			const entry = ownerArr[i];
+			const number = Array.isArray(entry) ? entry[0] : entry;
+			const digits = String(number || '').replace(/[^0-9]/g, '');
+			if (digits) list.push(digits);
+		}
+	}
+	cachedOwnerSource = ownerArr;
+	cachedOwnerLength = ownerLen;
+	cachedBotDigits = botDigits;
+	cachedOwnerDigits = list;
+	return list;
+}
+
+function matchesPluginCommand(cmd, command) {
+	if (!cmd) return false;
+	if (typeof cmd === 'string') return cmd === command;
+	if (cmd instanceof RegExp) return cmd.test(command);
+	if (Array.isArray(cmd)) {
+		let cached = commandMatcherCache.get(cmd);
+		if (!cached || cached.len !== cmd.length) {
+			const exact = new Set();
+			const regexes = [];
+			for (let i = 0; i < cmd.length; i++) {
+				const item = cmd[i];
+				if (item instanceof RegExp) regexes.push(item);
+				else if (typeof item === 'string') exact.add(item);
+			}
+			cached = { len: cmd.length, exact, regexes };
+			commandMatcherCache.set(cmd, cached);
+		}
+		if (cached.exact.has(command)) return true;
+		for (let i = 0; i < cached.regexes.length; i++) {
+			if (cached.regexes[i].test(command)) return true;
+		}
+		return false;
+	}
+	return false;
+}
+
+async function notifyDevelopers(botConn, m, messageText) {
+	const owners = Array.isArray(global.owner) ? global.owner : [];
+	if (!owners.length || typeof botConn.onWhatsApp !== 'function') return;
+	let connCache = devJidCache.get(botConn);
+	if (!connCache) {
+		connCache = new Map();
+		devJidCache.set(botConn, connCache);
+	}
+	const now = Date.now();
+	for (let i = 0; i < owners.length; i++) {
+		const entry = owners[i];
+		if (!Array.isArray(entry)) continue;
+		const [jid, , isDeveloper] = entry;
+		if (!isDeveloper || !jid) continue;
+		try {
+			let data = connCache.get(jid);
+			if (!data || now - data.ts > DEV_JID_TTL_MS) {
+				const res = (await botConn.onWhatsApp(jid))[0] || {};
+				data = { exists: Boolean(res.exists), jid: res.jid || jid, ts: now };
+				connCache.set(jid, data);
+			}
+			if (data.exists) {
+				await m.reply(messageText, data.jid);
+			}
+		} catch {}
+	}
+}
+
+function resolveMatchedPrefix(_prefix, text) {
+	if (_prefix instanceof RegExp) {
+		return [_prefix.exec(text), _prefix];
+	}
+	if (Array.isArray(_prefix)) {
+		let fallback = null;
+		for (let i = 0; i < _prefix.length; i++) {
+			const p = _prefix[i];
+			const re = p instanceof RegExp ? p : new RegExp('^' + escapePrefixRegExp(p));
+			const res = re.exec(text);
+			if (res && res[0]) return [res, re];
+			if (!fallback) fallback = [res, re];
+		}
+		return fallback || [[], new RegExp()];
+	}
+	if (typeof _prefix === 'string') {
+		const re = new RegExp('^' + escapePrefixRegExp(_prefix));
+		return [re.exec(text), re];
+	}
+	return [[], new RegExp()];
 }
 
 async function processSingleMessage(botConn, rawMsg, chatUpdate) {
@@ -57,14 +165,10 @@ async function processSingleMessage(botConn, rawMsg, chatUpdate) {
 		if (typeof m.text !== 'string') m.text = '';
 
 		const senderResolved = botConn.getJid ? botConn.getJid(m.sender) : m.sender;
-		const extractDigits = (jid) => String(jid || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
 		const senderDigits = extractDigits(senderResolved);
 		const rawSenderDigits = extractDigits(m.sender);
 		const botDigits = extractDigits(botConn.user?.jid || botConn.user?.id || '');
-		const ownerDigits = [
-			botDigits,
-			...(Array.isArray(global.owner) ? global.owner.map(([number]) => String(number || '').replace(/[^0-9]/g, '')) : []),
-		].filter(Boolean);
+		const ownerDigits = getOwnerDigits(botDigits);
 
 		const isROwner = Boolean((senderDigits && ownerDigits.includes(senderDigits)) || (rawSenderDigits && ownerDigits.includes(rawSenderDigits)));
 		const isOwner = isROwner || m.fromMe;
@@ -90,48 +194,72 @@ async function processSingleMessage(botConn, rawMsg, chatUpdate) {
 		const groupMetadata =
 			(m.isGroup ? (botConn.chats?.[m.chat] || {}).metadata || (await botConn.groupMetadata(m.chat).catch(() => null)) : {}) || {};
 		const participants = (m.isGroup ? groupMetadata.participants : []) || [];
-		const user = (m.isGroup ? participants.find((u) => botConn.getJid(u.id) === m.sender || botConn.getJid(u.id) === senderResolved) : {}) || {};
-		const bot = (m.isGroup ? participants.find((u) => botConn.getJid(u.id) === botJid) : {}) || {};
+		const user =
+			(m.isGroup
+				? participants.find((u) => {
+						const uJid = botConn.getJid ? botConn.getJid(u.id) : u.id;
+						return uJid === m.sender || uJid === senderResolved;
+					})
+				: {}) || {};
+		const bot = (m.isGroup ? participants.find((u) => (botConn.getJid ? botConn.getJid(u.id) : u.id) === botJid) : {}) || {};
 		const isRAdmin = user?.admin == 'superadmin' || false;
 		const isAdmin = isRAdmin || user?.admin == 'admin' || false;
 		const isBotAdmin = Boolean(bot?.admin);
 
 		const subPrefix = botConn._subBotPhone ? global.db.data.subBots?.[botConn._subBotPhone]?.settings?.prefix || botConn._subBotSettings?.prefix : null;
+		const defaultPrefixObj = botConn.prefix ? botConn.prefix : subPrefix || global.prefix;
+		const defaultMatch = resolveMatchedPrefix(defaultPrefixObj, m.text);
+		const defaultUsedPrefix = (defaultMatch[0] || '')[0] || '';
+		let defaultNoPrefix = '';
+		let defaultCommand = '';
+		let defaultText = '';
+		let defaultArgs = [];
+		if (defaultUsedPrefix) {
+			defaultNoPrefix = m.text.replace(defaultUsedPrefix, '');
+			const cmdMatch = CMD_PARSE_RE.exec(defaultNoPrefix.trim());
+			defaultCommand = (cmdMatch?.[1] || '').toLowerCase();
+			defaultText = (cmdMatch?.[2] || '').trim();
+			defaultArgs = defaultText ? defaultText.split(/\s+/).filter(Boolean) : [];
+		}
 
-		const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins');
-		for (const name in global.plugins) {
-			const plugin = global.plugins[name];
-			if (!plugin) continue;
-			if (plugin.disabled) continue;
-			const __filename = path.join(___dirname, name);
+		const plugins = global.plugins || {};
+		for (const name in plugins) {
+			const plugin = plugins[name];
+			if (!plugin || plugin.disabled) continue;
 
-			if (typeof plugin.all === 'function') {
+			const hasAll = typeof plugin.all === 'function';
+			const hasBefore = typeof plugin.before === 'function';
+			const hasCustomPrefix = Boolean(plugin.customPrefix);
+			const isFn = typeof plugin === 'function';
+
+			// Fast skip for regular command plugins when message doesn't match prefix or this plugin's command
+			if (!hasAll && !hasBefore && !hasCustomPrefix) {
+				if (!isFn || !defaultUsedPrefix) continue;
+				if (!matchesPluginCommand(plugin.command, defaultCommand)) continue;
+			}
+
+			const __filename = getPluginFilename(name);
+
+			if (hasAll) {
 				try {
 					await plugin.all.call(botConn, m, {
 						chatUpdate,
-						__dirname: ___dirname,
+						__dirname: PLUGINS_DIR,
 						__filename,
 					});
 				} catch (e) {
 					console.error(e);
-					for (const [jid] of (global.owner || []).filter(([number, _, isDeveloper]) => isDeveloper && number)) {
-						try {
-							const data = (await botConn.onWhatsApp(jid))[0] || {};
-							if (data.exists) {
-								await m.reply(
-									`*Plugin:* ${name}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${m.text}\n\n\`\`\`${format(e)}\`\`\``.trim(),
-									data.jid
-								);
-							}
-						} catch {}
-					}
+					await notifyDevelopers(
+						botConn,
+						m,
+						`*Plugin:* ${name}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${m.text}\n\n\`\`\`${format(e)}\`\`\``.trim()
+					);
 				}
 			}
 
-			const _prefix = plugin.customPrefix ? plugin.customPrefix : botConn.prefix ? botConn.prefix : subPrefix || global.prefix;
-			const match = resolveMatchedPrefix(_prefix, m.text, botConn);
+			const match = hasCustomPrefix ? resolveMatchedPrefix(plugin.customPrefix, m.text) : defaultMatch;
 
-			if (typeof plugin.before === 'function') {
+			if (hasBefore) {
 				try {
 					if (
 						await plugin.before.call(botConn, m, {
@@ -152,7 +280,7 @@ async function processSingleMessage(botConn, rawMsg, chatUpdate) {
 							isPrems,
 							config: global.config,
 							chatUpdate,
-							__dirname: ___dirname,
+							__dirname: PLUGINS_DIR,
 							__filename,
 						})
 					) {
@@ -163,24 +291,22 @@ async function processSingleMessage(botConn, rawMsg, chatUpdate) {
 				}
 			}
 
-			if (typeof plugin !== 'function') continue;
+			if (!isFn) continue;
 			if ((usedPrefix = (match[0] || '')[0])) {
-				const noPrefix = m.text.replace(usedPrefix, '');
-				const trimmedNoPrefix = noPrefix.trim();
-				const cmdMatch = /^(\S+)(?:\s+([\s\S]*))?$/.exec(trimmedNoPrefix);
-				let command = (cmdMatch?.[1] || '').toLowerCase();
-				const text = (cmdMatch?.[2] || '').trim();
-				const args = text ? text.split(/\s+/).filter(Boolean) : [];
+				let noPrefix = defaultNoPrefix;
+				let command = defaultCommand;
+				let text = defaultText;
+				let args = defaultArgs;
+				if (hasCustomPrefix) {
+					noPrefix = m.text.replace(usedPrefix, '');
+					const cmdMatch = CMD_PARSE_RE.exec(noPrefix.trim());
+					command = (cmdMatch?.[1] || '').toLowerCase();
+					text = (cmdMatch?.[2] || '').trim();
+					args = text ? text.split(/\s+/).filter(Boolean) : [];
+				}
 				const _args = args;
 				const fail = plugin.fail || global.dfail;
-				const isAccept =
-					plugin.command instanceof RegExp
-						? plugin.command.test(command)
-						: Array.isArray(plugin.command)
-							? plugin.command.some((cmd) => (cmd instanceof RegExp ? cmd.test(command) : cmd === command))
-							: typeof plugin.command === 'string'
-								? plugin.command === command
-								: false;
+				const isAccept = matchesPluginCommand(plugin.command, command);
 
 				if (!isAccept) continue;
 				m.plugin = name;
@@ -260,7 +386,7 @@ async function processSingleMessage(botConn, rawMsg, chatUpdate) {
 					isBotAdmin,
 					isPrems,
 					chatUpdate,
-					__dirname: ___dirname,
+					__dirname: PLUGINS_DIR,
 					__filename,
 				};
 				try {
@@ -272,17 +398,11 @@ async function processSingleMessage(botConn, rawMsg, chatUpdate) {
 					if (e) {
 						const errText = format(e);
 						if (e.name) {
-							for (const [jid] of (global.owner || []).filter(([number, _, isDeveloper]) => isDeveloper && number)) {
-								try {
-									const data = (await botConn.onWhatsApp(jid))[0] || {};
-									if (data.exists) {
-										await m.reply(
-											`*🗂️ Plugin:* ${m.plugin}\n*👤 Sender:* ${m.sender}\n*💬 Chat:* ${m.chat}\n*💻 Command:* ${usedPrefix}${command} ${args.join(' ')}\n📄 *Error Logs:*\n\n\`\`\`${errText}\`\`\``.trim(),
-											data.jid
-										);
-									}
-								} catch {}
-							}
+							await notifyDevelopers(
+								botConn,
+								m,
+								`*🗂️ Plugin:* ${m.plugin}\n*👤 Sender:* ${m.sender}\n*💬 Chat:* ${m.chat}\n*💻 Command:* ${usedPrefix}${command} ${args.join(' ')}\n📄 *Error Logs:*\n\n\`\`\`${errText}\`\`\``.trim()
+							);
 						}
 						m.reply(errText);
 					}

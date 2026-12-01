@@ -2758,6 +2758,171 @@ test('AI agent prevents TTS/plugin repeat loops, isBotGeneratedMessage catches i
 	assert.equal(stickerReactPlugin.owner, false);
 });
 
+test('performance optimizations: SQLite batch keys, in-place DB defaults, memoized smsg getters, LID miss cache, and handler dispatch', async () => {
+	const { default: useSQLite } = await import('../lib/useSQLite.js');
+
+	// 1. SQLite batched keys.set / keys.get round-trip & close()
+	const tmpSqliteDir = path.join(os.tmpdir(), `sqlite-perf-${Date.now()}`);
+	fs.mkdirSync(tmpSqliteDir, { recursive: true });
+	const auth = await useSQLite(tmpSqliteDir);
+	try {
+		await auth.state.keys.set({
+			'pre-key': {
+				1: { public: Uint8Array.from([1, 2, 3]), private: Uint8Array.from([4, 5, 6]) },
+				2: { public: Uint8Array.from([7, 8, 9]), private: Uint8Array.from([10, 11, 12]) },
+			},
+			session: {
+				'201099887766.0': { chains: { a: 1 } },
+			},
+		});
+		const got = await auth.state.keys.get('pre-key', ['1', '2', 'missing']);
+		assert.ok(got['1']);
+		assert.ok(got['2']);
+		assert.equal(got['missing'], null);
+		assert.deepEqual(Array.from(got['1'].public), [1, 2, 3]);
+
+		// Delete via null value
+		await auth.state.keys.set({ 'pre-key': { 1: null } });
+		const afterDel = await auth.state.keys.get('pre-key', ['1', '2']);
+		assert.equal(afterDel['1'], null);
+		assert.ok(afterDel['2']);
+	} finally {
+		auth.close?.();
+		fs.rmSync(tmpSqliteDir, { recursive: true, force: true });
+	}
+
+	// 2. initDatabase normalizes in-place and preserves object references across repeat calls
+	const senderJid = '201011223344@s.whatsapp.net';
+	const chatJid = '120363000999111@g.us';
+	const existingUser = { exp: 42 };
+	global.db = { data: { users: { [senderJid]: existingUser }, chats: {}, settings: {}, stats: {} } };
+	initDatabase({ sender: senderJid, chat: chatJid, isGroup: true, name: 'SpeedUser' }, { user: { jid: '201505362172@s.whatsapp.net' } });
+	assert.equal(global.db.data.users[senderJid], existingUser);
+	assert.equal(existingUser.exp, 42);
+	assert.equal(existingUser.level, 1);
+	assert.equal(global.db.data.chats[chatJid].welcome, false);
+	// Repeat call keeps same reference and values
+	existingUser.exp = 99;
+	initDatabase({ sender: senderJid, chat: chatJid, isGroup: true, name: 'SpeedUser' }, { user: { jid: '201505362172@s.whatsapp.net' } });
+	assert.equal(global.db.data.users[senderJid], existingUser);
+	assert.equal(existingUser.exp, 99);
+
+	// 3. Memoized smsg getters recompute if message changes & LID miss cache works cleanly
+	const { sock } = createConnectedFakeSock();
+	sock.chats['120363000999111@g.us'] = {
+		id: '120363000999111@g.us',
+		metadata: {
+			participants: [{ id: '9988776655@lid', phoneNumber: '201011223344@s.whatsapp.net' }],
+		},
+	};
+	assert.equal(sock.getJid('9988776655@lid'), '201011223344@s.whatsapp.net');
+	assert.equal(sock.getJid('unknown_missing@lid'), 'unknown_missing@lid');
+	assert.equal(sock.getJid('unknown_missing@lid'), 'unknown_missing@lid');
+
+	const msgObj = smsg(sock, {
+		key: { remoteJid: chatJid, fromMe: false, id: 'MEMO_1', participant: senderJid },
+		message: {
+			extendedTextMessage: {
+				text: 'hello',
+				contextInfo: {
+					stanzaId: 'Q_1',
+					participant: '201055443322@s.whatsapp.net',
+					quotedMessage: { conversation: 'quoted A' },
+				},
+			},
+		},
+	});
+	const q1 = msgObj.quoted;
+	const q2 = msgObj.quoted;
+	assert.equal(q1, q2, 'Repeated m.quoted access should return memoized instance');
+	assert.equal(q1.text, 'quoted A');
+	msgObj.message = { conversation: 'plain B' };
+	assert.equal(msgObj.quoted, null, 'm.quoted must invalidate when m.message is replaced');
+	assert.equal(msgObj.mtype, 'conversation');
+
+	// 4. handler.js dispatch: customPrefix, before() skip isolated per plugin, non-command skip, dynamic swap
+	const origPlugins = global.plugins;
+	const origPrefix = global.prefix;
+	global.prefix = /^[.!]/;
+	const trace = [];
+	try {
+		global.plugins = {
+			'hook-only.js': Object.assign(
+				() => {},
+				{
+					all: async () => trace.push('all'),
+					before: async () => {
+						trace.push('before-hook');
+						return false;
+					},
+				}
+			),
+			'skip-me.js': Object.assign(
+				async () => trace.push('should-not-run'),
+				{
+					command: ['ping'],
+					before: async () => {
+						trace.push('before-skip');
+						return true;
+					},
+				}
+			),
+			'ping-runner.js': Object.assign(
+				async (m, { command, args }) => trace.push(`run:${command}:${args.join(',')}`),
+				{
+					command: ['ping'],
+				}
+			),
+			'custom-prefix.js': Object.assign(
+				async (m, { command }) => trace.push(`custom:${command}`),
+				{
+					customPrefix: /^~>/,
+					command: /^boost$/i,
+				}
+			),
+		};
+
+		await handler.call(sock, {
+			messages: [
+				{
+					key: { remoteJid: chatJid, fromMe: false, id: 'H_DISP_1', participant: senderJid },
+					message: { conversation: '.ping fast now' },
+					pushName: 'SpeedUser',
+				},
+			],
+		});
+		assert.deepEqual(trace, ['all', 'before-hook', 'before-skip', 'run:ping:fast,now']);
+
+		trace.length = 0;
+		await handler.call(sock, {
+			messages: [
+				{
+					key: { remoteJid: chatJid, fromMe: false, id: 'H_DISP_2', participant: senderJid },
+					message: { conversation: '~>boost' },
+					pushName: 'SpeedUser',
+				},
+			],
+		});
+		assert.deepEqual(trace, ['all', 'before-hook', 'before-skip', 'custom:boost']);
+
+		// Non-command message runs all/before hooks cleanly and skips command plugins
+		trace.length = 0;
+		await handler.call(sock, {
+			messages: [
+				{
+					key: { remoteJid: chatJid, fromMe: false, id: 'H_DISP_3', participant: senderJid },
+					message: { conversation: 'normal chat text' },
+					pushName: 'SpeedUser',
+				},
+			],
+		});
+		assert.deepEqual(trace, ['all', 'before-hook', 'before-skip']);
+	} finally {
+		global.plugins = origPlugins;
+		global.prefix = origPrefix;
+	}
+});
+
 
 
 

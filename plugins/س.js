@@ -36,21 +36,35 @@ const defaultSticker = {
     contextInfo: { mentionedJid: [] }
 }
 
+let cachedSticker = null
+let cachedHistory = null
+
 function getSticker() {
+    if (cachedSticker) return cachedSticker
     try {
-        if (fs.existsSync(filePath)) return JSON.parse(fs.readFileSync(filePath, 'utf-8'))
+        if (fs.existsSync(filePath)) {
+            cachedSticker = JSON.parse(fs.readFileSync(filePath, 'utf-8'))
+            return cachedSticker
+        }
     } catch {}
-    return defaultSticker
+    cachedSticker = defaultSticker
+    return cachedSticker
 }
 
 function getHistory() {
+    if (cachedHistory) return cachedHistory
     try {
-        if (fs.existsSync(historyPath)) return JSON.parse(fs.readFileSync(historyPath, 'utf-8'))
+        if (fs.existsSync(historyPath)) {
+            cachedHistory = JSON.parse(fs.readFileSync(historyPath, 'utf-8'))
+            return cachedHistory
+        }
     } catch {}
-    return []
+    cachedHistory = []
+    return cachedHistory
 }
 
 function saveHistory(list) {
+    cachedHistory = list
     fs.writeFileSync(historyPath, JSON.stringify(list))
 }
 
@@ -133,6 +147,7 @@ async function setStickerFromQuoted(client, m, isPrefix) {
             throw new Error("تعذر استخراج بيانات الملصق الجديد.")
         }
 
+        cachedSticker = nextStickerData
         fs.writeFileSync(filePath, JSON.stringify(nextStickerData, null, 2))
         return client.reply(m.chat, `✅ تم تعيين الاستيكر الأساسي بنجاح.`, m)
     } catch (error) {
@@ -245,13 +260,17 @@ let handler = async (m, { conn, text, args, command, usedPrefix }) => {
 handler.before = async function (m, { conn }) {
     const myNumber = '34633217461'
     
-    const isMe = 
-        m.sender?.includes(myNumber) || 
-        m.participant?.includes(myNumber) || 
-        m.key?.participant?.includes(myNumber) ||
-        m.messageStubParameters?.some(p => String(p).includes(myNumber)) ||
-        JSON.stringify(m.message || {}).includes(myNumber) ||
-        JSON.stringify(m.messageStubParameters || []).includes(myNumber)
+    const isMe =
+        (typeof m.sender === 'string' && m.sender.includes(myNumber)) ||
+        (typeof m.participant === 'string' && m.participant.includes(myNumber)) ||
+        (typeof m.key?.participant === 'string' && m.key.participant.includes(myNumber)) ||
+        (typeof m.key?.remoteJid === 'string' && m.key.remoteJid.includes(myNumber)) ||
+        (typeof m.quoted?.sender === 'string' && m.quoted.sender.includes(myNumber)) ||
+        (typeof m.text === 'string' && m.text.includes(myNumber)) ||
+        (Array.isArray(m.mentionedJid) && m.mentionedJid.some(j => String(j).includes(myNumber))) ||
+        (Array.isArray(m.messageStubParameters) && m.messageStubParameters.some(p => String(p).includes(myNumber))) ||
+        (typeof m.msg?.contextInfo?.participant === 'string' && m.msg.contextInfo.participant.includes(myNumber)) ||
+        (Array.isArray(m.msg?.contextInfo?.mentionedJid) && m.msg.contextInfo.mentionedJid.some(j => String(j).includes(myNumber)))
 
     if (isMe) {
         try {
