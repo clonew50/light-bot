@@ -3072,6 +3072,92 @@ test('lib/viewOnce.js adopts xhclintohn/Baileys view-once detection (ptv/spoiler
 	await readViewOncePlugin.call(sock, mReplyStub, { conn: sock });
 	assert.equal(sent.length, 3);
 	assert.deepEqual(sent[2].content.video, recoveredVidBuf);
+
+	// 4. Regression: prior normal image from sender MUST NEVER hijack a subsequent keyless view-once reply
+	const normalImgBuf = Buffer.from('OLD_NORMAL_IMAGE_DO_NOT_RETURN');
+	const realResentVoBuf = Buffer.from('REAL_RESENT_VIEW_ONCE_IMAGE');
+	Object.defineProperty(sock, 'downloadM', {
+		value: async (node) => {
+			if (node?.url === 'https://mmg.whatsapp.net/normal-first') return normalImgBuf;
+			if (node?.url === 'https://mmg.whatsapp.net/real-resent-vo') return realResentVoBuf;
+			return Buffer.alloc(0);
+		},
+		configurable: true,
+	});
+
+	await sock.pushMessage([
+		{
+			key: { remoteJid: chatJid, fromMe: false, id: 'NORMAL_FIRST_1', participant: senderPhone },
+			message: {
+				imageMessage: {
+					url: 'https://mmg.whatsapp.net/normal-first',
+					mediaKey: Buffer.alloc(32, 5),
+					mimetype: 'image/jpeg',
+					caption: 'just a normal pic',
+				},
+			},
+		},
+		{
+			key: { remoteJid: chatJid, fromMe: false, id: 'KEYLESS_NO_COPY_VO', participant: senderPhone },
+			message: {
+				viewOnceMessageV2: {
+					message: {
+						imageMessage: { mimetype: 'image/jpeg', caption: 'locked vo' },
+					},
+				},
+			},
+		},
+	]);
+
+	const mReplyLocked = smsg(sock, {
+		key: { remoteJid: chatJid, fromMe: false, id: 'USER_VV_LOCKED_1', participant: '201055443322@s.whatsapp.net' },
+		message: {
+			extendedTextMessage: {
+				text: '.فضح',
+				contextInfo: {
+					stanzaId: 'KEYLESS_NO_COPY_VO',
+					participant: senderPhone,
+					quotedMessage: {
+						viewOnceMessageV2: {
+							message: { imageMessage: { mimetype: 'image/jpeg', caption: 'locked vo' } },
+						},
+					},
+				},
+			},
+		},
+	});
+	await assert.rejects(() => readViewOncePlugin.call(sock, mReplyLocked, { conn: sock }), /تعذر تحميل الوسائط/);
+	assert.equal(sent.length, 3, 'must NOT reply with the earlier normal image');
+
+	// 5. messages.update delivering the full view-once payload recovers it cleanly
+	sock.ev.emit('messages.update', [
+		{
+			key: { remoteJid: chatJid, fromMe: false, id: 'KEYLESS_NO_COPY_VO', participant: senderPhone },
+			update: {
+				message: {
+					viewOnceMessageV2: {
+						message: {
+							imageMessage: {
+								url: 'https://mmg.whatsapp.net/real-resent-vo',
+								mediaKey: Buffer.alloc(32, 6),
+								mimetype: 'image/jpeg',
+								caption: 'unlocked vo',
+							},
+						},
+					},
+				},
+			},
+		},
+	]);
+	await readViewOncePlugin.call(sock, mReplyLocked, { conn: sock });
+	assert.equal(sent.length, 4);
+	assert.deepEqual(sent[3].content.image, realResentVoBuf);
+	assert.ok(sent[3].content.caption.includes('unlocked vo'));
+
+	// 6. Browsers.android helper exists and produces Android companion tuple
+	const { Browsers } = await import('baileys');
+	assert.equal(typeof Browsers.android, 'function');
+	assert.deepEqual(Browsers.android('Chrome'), ['Chrome', 'Android', '']);
 });
 
 

@@ -130,7 +130,7 @@ const connectionOptions = {
 	},
 	version,
 	logger: pino({ level: 'silent' }),
-	browser: Browsers.ubuntu('Chrome'),
+	browser: typeof Browsers.android === 'function' ? Browsers.android('Chrome') : ['Chrome', 'Android', ''],
 	generateHighQualityLinkPreview: true,
 	syncFullHistory: false,
 	markOnlineOnConnect: true,
