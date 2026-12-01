@@ -2923,6 +2923,157 @@ test('performance optimizations: SQLite batch keys, in-place DB defaults, memoiz
 	}
 });
 
+test('lib/viewOnce.js adopts xhclintohn/Baileys view-once detection (ptv/spoiler/inline) and sender-copy recovery for keyless & unavailable stubs', async () => {
+	const { getViewOnceMedia, isViewOnceMessage } = await import('../lib/viewOnce.js');
+	const { default: toolsRvoPlugin } = await import('../plugins/tools-readviewonce.js');
+
+	// 1. Wrapper & inline view-once detection including ptvMessage and spoilerMessage
+	assert.equal(isViewOnceMessage({ imageMessage: { url: 'https://mmg.whatsapp.net/plain' } }), false);
+	assert.equal(isViewOnceMessage({ imageMessage: { url: 'https://mmg.whatsapp.net/inline', viewOnce: true } }), true);
+	assert.equal(
+		getViewOnceMedia({
+			spoilerMessage: {
+				message: {
+					viewOnceMessageV2Extension: {
+						message: {
+							ptvMessage: { url: 'https://mmg.whatsapp.net/ptv', mediaKey: Buffer.alloc(32, 4) },
+						},
+					},
+				},
+			},
+		})?.type,
+		'ptv'
+	);
+
+	const { sock, sent } = createConnectedFakeSock();
+	const chatJid = '120363777111222@g.us';
+	const senderLid = '5544332211@lid';
+	const senderPhone = '201099887766@s.whatsapp.net';
+	sock.chats[chatJid] = {
+		id: chatJid,
+		metadata: {
+			participants: [{ id: senderLid, phoneNumber: senderPhone }],
+		},
+	};
+	sock.isLid.set(senderLid, senderPhone);
+
+	const recoveredImgBuf = Buffer.from('RECOVERED_SENDER_COPY_IMAGE');
+	const recoveredVidBuf = Buffer.from('RECOVERED_SENDER_COPY_VIDEO');
+	const botReplyBuf = Buffer.from('BOT_OWN_REPLY_DO_NOT_USE');
+
+	Object.defineProperty(sock, 'downloadM', {
+		value: async (node) => {
+			if (node?.url === 'https://mmg.whatsapp.net/sender-copy-img') return recoveredImgBuf;
+			if (node?.url === 'https://mmg.whatsapp.net/sender-copy-vid') return recoveredVidBuf;
+			if (node?.url === 'https://mmg.whatsapp.net/bot-own') return botReplyBuf;
+			return Buffer.alloc(0);
+		},
+		configurable: true,
+	});
+
+	// Bot's own outgoing image in _sentMsgIds must NOT be recorded as a user's sender copy
+	sock._sentMsgIds.set('BOT_OUT_1', true);
+	await sock.pushMessage([
+		{
+			key: { remoteJid: chatJid, fromMe: true, id: 'BOT_OUT_1', participant: senderPhone },
+			message: {
+				imageMessage: { url: 'https://mmg.whatsapp.net/bot-own', mediaKey: Buffer.alloc(32, 1), mimetype: 'image/jpeg' },
+			},
+		},
+	]);
+	assert.equal(sock.getSenderCopy(senderPhone, 'image'), null);
+
+	// 2. Keyless view-once arrives first, then sender's plain keyed image copy arrives alongside it
+	await sock.pushMessage([
+		{
+			key: { remoteJid: chatJid, fromMe: false, id: 'KEYLESS_VO_1', participant: senderPhone },
+			message: {
+				viewOnceMessageV2: {
+					message: {
+						imageMessage: { mimetype: 'image/jpeg', caption: 'phone viewonce' },
+					},
+				},
+			},
+		},
+		{
+			key: { remoteJid: chatJid, fromMe: false, id: 'SENDER_COPY_1', participant: senderPhone },
+			message: {
+				imageMessage: {
+					url: 'https://mmg.whatsapp.net/sender-copy-img',
+					mediaKey: Buffer.alloc(32, 7),
+					mimetype: 'image/jpeg',
+					caption: 'copy caption',
+				},
+			},
+		},
+	]);
+
+	const mReplyKeyless = smsg(sock, {
+		key: { remoteJid: chatJid, fromMe: false, id: 'USER_VV_KEYLESS_1', participant: '201055443322@s.whatsapp.net' },
+		message: {
+			extendedTextMessage: {
+				text: '.فضح',
+				contextInfo: {
+					stanzaId: 'KEYLESS_VO_1',
+					participant: senderPhone,
+					quotedMessage: {
+						viewOnceMessageV2: {
+							message: { imageMessage: { mimetype: 'image/jpeg', caption: 'phone viewonce' } },
+						},
+					},
+				},
+			},
+		},
+	});
+	await readViewOncePlugin.call(sock, mReplyKeyless, { conn: sock });
+	assert.equal(sent.length, 1);
+	assert.deepEqual(sent[0].content.image, recoveredImgBuf);
+	assert.ok(sent[0].content.caption.includes('phone viewonce'));
+
+	// Also works via tools-readviewonce.js (.rvo) using cached recovered buffer
+	await toolsRvoPlugin.call(sock, mReplyKeyless, { conn: sock });
+	assert.equal(sent.length, 2);
+	assert.deepEqual(sent[1].content.image, recoveredImgBuf);
+
+	// 3. CIPHERTEXT view_once stub with @lid sender + sender copy arriving with phone JID
+	await sock.pushMessage([
+		{
+			key: { remoteJid: chatJid, fromMe: false, id: 'STUB_VO_LID_1', participant: senderLid },
+			message: null,
+			messageStubType: 2,
+			messageStubParameters: ['No message found', 'view_once'],
+		},
+		{
+			key: { remoteJid: chatJid, fromMe: false, id: 'SENDER_COPY_VID_1', participant: senderPhone },
+			message: {
+				videoMessage: {
+					url: 'https://mmg.whatsapp.net/sender-copy-vid',
+					mediaKey: Buffer.alloc(32, 8),
+					mimetype: 'video/mp4',
+					caption: 'secret vid',
+				},
+			},
+		},
+	]);
+
+	const mReplyStub = smsg(sock, {
+		key: { remoteJid: chatJid, fromMe: false, id: 'USER_VV_STUB_1', participant: '201055443322@s.whatsapp.net' },
+		message: {
+			extendedTextMessage: {
+				text: '.vv',
+				contextInfo: {
+					stanzaId: 'STUB_VO_LID_1',
+					participant: senderLid,
+					quotedMessage: { conversation: '' },
+				},
+			},
+		},
+	});
+	await readViewOncePlugin.call(sock, mReplyStub, { conn: sock });
+	assert.equal(sent.length, 3);
+	assert.deepEqual(sent[2].content.video, recoveredVidBuf);
+});
+
 
 
 

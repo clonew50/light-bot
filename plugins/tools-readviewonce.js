@@ -1,24 +1,25 @@
+import { recoverViewOnceFromReply } from '../lib/viewOnce.js';
+
 let handler = async (m, { conn }) => {
 	if (!m.quoted) return m.reply('Reply to the image/video you want to view');
-	const mediaType = m.quoted.mediaType;
-	const mediaNode = mediaType ? m.quoted.mediaMessage?.[mediaType] : null;
-	if (m.quoted.viewOnce || m.quoted.msg?.viewOnce || mediaNode?.viewOnce) {
-		const media = (typeof m.quoted.download === 'function' ? await m.quoted.download().catch(() => null) : null) ||
-			(mediaNode && typeof conn.downloadM === 'function' ? await conn.downloadM(mediaNode, mediaType.replace(/Message$/i, ''), false).catch(() => null) : null);
-		if (!Buffer.isBuffer(media) || !media.length) return m.reply('Failed to execute the media!');
+	const result = await recoverViewOnceFromReply(conn, m);
+	if (!result.ok) {
+		if (result.notViewOnce) return m.reply('This is not a view-once message.');
+		return m.reply('Failed to execute the media!');
+	}
 
-		const mtype = (mediaType || m.quoted.mtype || '').replace(/Message$/i, '');
-		const caption = mediaNode?.caption || m.quoted.caption || '';
-		if (mtype === 'image' || mtype === 'video' || mtype === 'audio') {
-			await conn.sendMessage(
-				m.chat,
-				mtype === 'audio' ? { audio: media, mimetype: mediaNode?.mimetype || 'audio/mp4', ptt: Boolean(mediaNode?.ptt) } : { [mtype]: media, caption },
-				{ quoted: m }
-			);
-		} else {
-			await conn.sendFile(m.chat, media, 'media', caption, m);
-		}
-	} else m.reply('This is not a view-once message.');
+	const sendKey = result.mediaType === 'ptv' ? 'video' : result.mediaType;
+	if (sendKey === 'image' || sendKey === 'video' || sendKey === 'audio') {
+		await conn.sendMessage(
+			m.chat,
+			sendKey === 'audio'
+				? { audio: result.buffer, mimetype: result.mimetype || 'audio/mp4', ptt: Boolean(result.ptt) }
+				: { [sendKey]: result.buffer, caption: result.caption || '' },
+			{ quoted: m }
+		);
+	} else {
+		await conn.sendFile(m.chat, result.buffer, 'media', result.caption || '', m);
+	}
 };
 
 handler.help = ['rvo'];
