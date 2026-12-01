@@ -670,7 +670,7 @@ function getClientInfo(client) {
 		ok: true,
 		connected,
 		connection: st.connection || 'starting',
-		sessionRegistered: !!(conn && conn.authState && conn.authState.creds && conn.authState.creds.registered),
+		sessionRegistered: !!(conn && conn.authState && conn.authState.creds && (conn.authState.creds.registered || conn.authState.creds.account)),
 		loginMode: panelCfg.loginMode === 'qr' ? 'qr' : 'code',
 		configuredPhone: panelCfg.phone || String(global.pairingNumber || '') || conn?.config?.phoneNumber || '',
 		phone: (conn && (conn.user?.jid || conn.user?.id)) || '',
@@ -1188,7 +1188,8 @@ export async function handleWebRequest(req, res, client, options = {}) {
 					pushEvent('تم إيقاف البوت من اللوحة');
 					st.stopped = true;
 					try {
-						activeConn?.ws?.close();
+						activeConn?.end?.(new Error('stopped via panel'));
+						activeConn?.ws?.close?.();
 					} catch {}
 					return sendJson(res, 200, { ok: true, message: 'تم إيقاف البوت' });
 
@@ -1212,7 +1213,9 @@ export async function handleWebRequest(req, res, client, options = {}) {
 					setTimeout(() => {
 						void (async () => {
 							try {
-								activeConn?.ws?.close();
+								activeConn?.ev?.removeAllListeners?.();
+								activeConn?.end?.(new Error('session reset'));
+								activeConn?.ws?.close?.();
 							} catch {}
 							let bak = `${sp}.bak-${Date.now()}`;
 							let n = 0;
@@ -1268,7 +1271,7 @@ export async function handleWebRequest(req, res, client, options = {}) {
 						savePanelConfig(panelCfg);
 					}
 					try {
-						if (activeConn?.authState?.creds?.registered) {
+						if (activeConn?.authState?.creds?.registered || activeConn?.authState?.creds?.account) {
 							return sendJson(res, 400, { ok: false, error: 'البوت مسجل بالفعل. أعد ضبط الجلسة أولاً.' });
 						}
 						let code;

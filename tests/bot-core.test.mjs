@@ -3331,3 +3331,83 @@ test('Browsers.macOS Chrome uses canonical CHROME companion_platform_id and webP
 	}
 });
 
+test('connectionManager preserves QR/account sessions, classifies all disconnects with backoff, and gates auto-update', async () => {
+	const {
+		classifyDisconnect,
+		isUnregisteredPairingStub,
+		scrubUnregisteredPairingStub,
+		shouldEnableAutoUpdate,
+	} = await import('../lib/connectionManager.js');
+
+	// Dirty pre-pairing stub MUST be scrubbed
+	const dirty = { registered: false, me: { id: '201505362172@s.whatsapp.net', name: '~' }, pairingCode: 'ABCD1234' };
+	assert.equal(isUnregisteredPairingStub(dirty), true);
+	assert.equal(scrubUnregisteredPairingStub(dirty), true);
+	assert.equal(dirty.me, undefined);
+	assert.equal(dirty.pairingCode, undefined);
+
+	// QR-paired session (account present even when registered=false) MUST NOT be scrubbed!
+	const qrPaired = { registered: false, account: { details: Buffer.from([1, 2, 3]) }, me: { id: '201505362172:1@s.whatsapp.net' } };
+	assert.equal(isUnregisteredPairingStub(qrPaired), false);
+	assert.equal(scrubUnregisteredPairingStub(qrPaired), false);
+	assert.equal(qrPaired.me?.id, '201505362172:1@s.whatsapp.net');
+
+	// Disconnect classification including non-Boom errors and conflict backoff
+	assert.equal(classifyDisconnect({}, { stopped: true }).action, 'stop');
+	assert.equal(classifyDisconnect({ error: { output: { statusCode: 401, payload: { message: 'logged out' } } } }).action, 'logout');
+	assert.equal(classifyDisconnect({ error: { output: { statusCode: 403, payload: { message: 'banned' } } } }).action, 'ban');
+
+	const d515 = classifyDisconnect({ error: { output: { statusCode: 515, payload: { message: 'restart' } } } });
+	assert.equal(d515.action, 'reconnect');
+	assert.equal(d515.delayMs, 400);
+
+	const d440 = classifyDisconnect({ error: { output: { statusCode: 440, payload: { message: 'conflict' } } } }, { attempt: 1 });
+	assert.equal(d440.action, 'reconnect');
+	assert.equal(d440.delayMs, 10_000);
+
+	const dNonBoom = classifyDisconnect({ error: new Error('ECONNRESET') }, { attempt: 0 });
+	assert.equal(dNonBoom.action, 'reconnect');
+	assert.equal(dNonBoom.statusCode, null);
+	assert.equal(dNonBoom.delayMs, 1500);
+
+	// Auto-update timer is disabled unless explicitly AUTO_UPDATE=1
+	assert.equal(shouldEnableAutoUpdate(undefined), false);
+	assert.equal(shouldEnableAutoUpdate('0'), false);
+	assert.equal(shouldEnableAutoUpdate('1'), true);
+});
+
+test('useSQLite persists identity-key, lid-mapping, device-list, sender-key-memory, and tctoken across reopen', async () => {
+	const { default: useSQLite } = await import('../lib/useSQLite.js');
+	const tmpDir = path.join(os.tmpdir(), `sqlite-auth-test-${Date.now()}`);
+	try {
+		const store1 = await useSQLite(tmpDir);
+		await store1.state.keys.set({
+			'identity-key': { '201011223344@s.whatsapp.net': Buffer.from([1, 2, 3, 4]) },
+			'lid-mapping': { '201011223344': '9988776655@lid' },
+			'device-list': { '201011223344': ['0', '1'] },
+			'sender-key-memory': { '120363000000@g.us': { '9988776655@lid': true } },
+			tctoken: { '9988776655@lid': { token: Buffer.from([9, 8, 7]), timestamp: 1700000000 } },
+		});
+		store1.close();
+
+		const store2 = await useSQLite(tmpDir);
+		const idKeys = await store2.state.keys.get('identity-key', ['201011223344@s.whatsapp.net']);
+		const lids = await store2.state.keys.get('lid-mapping', ['201011223344']);
+		const devs = await store2.state.keys.get('device-list', ['201011223344']);
+		const skm = await store2.state.keys.get('sender-key-memory', ['120363000000@g.us']);
+		const tc = await store2.state.keys.get('tctoken', ['9988776655@lid']);
+
+		assert.equal(Buffer.from(idKeys['201011223344@s.whatsapp.net']).toString('hex'), '01020304');
+		assert.equal(lids['201011223344'], '9988776655@lid');
+		assert.deepEqual(devs['201011223344'], ['0', '1']);
+		assert.deepEqual(skm['120363000000@g.us'], { '9988776655@lid': true });
+		assert.equal(Buffer.from(tc['9988776655@lid'].token).toString('hex'), '090807');
+		store2.close();
+	} finally {
+		try {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		} catch {}
+	}
+});
+
+

@@ -32,6 +32,7 @@ import { readPanelConfig, startWebPanel, pushPanelEvent } from './system/webPane
 import { setSubBotEventLogger, restoreSubBots } from './system/subBots.js';
 import { applyUpdate } from './system/autoUpdate.mjs';
 import { createMainPairingCoordinator, normalizePairingPhone, shouldAutoPairOnBoot } from './lib/pairingManager.js';
+import { classifyDisconnect, isUnregisteredPairingStub, scrubUnregisteredPairingStub, shouldEnableAutoUpdate } from './lib/connectionManager.js';
 
 const { Browsers, fetchLatestWaWebVersion, makeCacheableSignalKeyStore } = global.baileys;
 
@@ -125,10 +126,8 @@ global.__panelState = {
 	startedAt: Date.now(),
 };
 
-const { state, saveCreds } = await useSQLite('sessions');
-if (!state.creds.registered && (state.creds.me || state.creds.pairingCode)) {
-	delete state.creds.me;
-	delete state.creds.pairingCode;
+const { state, saveCreds, close: closeAuthDb } = await useSQLite('sessions');
+if (scrubUnregisteredPairingStub(state.creds)) {
 	await saveCreds();
 }
 const { version } = await fetchLatestWaWebVersion();
@@ -145,7 +144,7 @@ const connectionOptions = {
 	syncFullHistory: false,
 	markOnlineOnConnect: true,
 	connectTimeoutMs: 60000,
-	keepAliveIntervalMs: 30000,
+	keepAliveIntervalMs: 15000,
 	retryRequestDelayMs: 250,
 	maxMsgRetryCount: 5,
 	cachedGroupMetadata: (jid) => global.conn?.chats?.[jid]?.metadata,
@@ -161,7 +160,7 @@ global.conn = makeWASocket(connectionOptions);
 
 global.issueMainPairingCode = async (phoneRaw) => {
 	const targetPhone = normalizeMainPhone(phoneRaw || global.pairingNumber);
-	const registered = Boolean(global.conn?.authState?.creds?.registered);
+	const registered = Boolean(global.conn?.authState?.creds?.registered || global.conn?.authState?.creds?.account);
 	return pairingCoordinator.requestCode({
 		phone: targetPhone,
 		registered,
@@ -169,10 +168,9 @@ global.issueMainPairingCode = async (phoneRaw) => {
 			global.__panelState.phone = targetPhone;
 			global.__panelState.pairingError = null;
 			global.__panelState.pairingCode = null;
-			const hasDirtyCreds = !state.creds.registered && Boolean(state.creds.me || state.creds.pairingCode);
+			const hasDirtyCreds = isUnregisteredPairingStub(state.creds);
 			if (hasDirtyCreds) {
-				delete state.creds.me;
-				delete state.creds.pairingCode;
+				scrubUnregisteredPairingStub(state.creds);
 				await saveCreds();
 			}
 			const socketClosed = global.__panelState.connection === 'close' || !global.conn?.ws?.isOpen;
@@ -200,9 +198,7 @@ global.issueMainPairingCode = async (phoneRaw) => {
 			pushPanelEvent('كود الربط: ' + code);
 		},
 		onError: async (e, meta) => {
-			if (!state.creds.registered && (state.creds.me || state.creds.pairingCode)) {
-				delete state.creds.me;
-				delete state.creds.pairingCode;
+			if (scrubUnregisteredPairingStub(state.creds)) {
 				await saveCreds().catch(() => {});
 			}
 			const errMsg = e?.message || String(e);
@@ -218,7 +214,7 @@ global.issueMainPairingCode = async (phoneRaw) => {
 	});
 };
 
-if (!global.conn.authState.creds.registered) {
+if (!global.conn.authState.creds.registered && !global.conn.authState.creds.account) {
 	if (loginMode === 'qr') {
 		console.log(chalk.bgWhite(chalk.blue('QR mode — امسح الرمز من لوحة التحكم')));
 		pushPanelEvent('وضع QR — بانتظار المسح من اللوحة');
@@ -293,6 +289,28 @@ if (global.db) {
 	}, 5 * 60 * 1000).unref?.();
 }
 
+let reconnectTimer = null;
+let reconnectAttempts = 0;
+let reloadInFlight = null;
+
+function clearScheduledReconnect() {
+	if (reconnectTimer) {
+		clearTimeout(reconnectTimer);
+		reconnectTimer = null;
+	}
+}
+
+function scheduleReconnect(delayMs) {
+	if (reconnectTimer || global.__panelState?.stopped) return;
+	reconnectTimer = setTimeout(() => {
+		reconnectTimer = null;
+		if (!global.__panelState?.stopped) {
+			global.reloadHandler(true).catch((err) => console.error('[RECONNECT]', err?.message || err));
+		}
+	}, Math.max(0, Number(delayMs) || 0));
+	reconnectTimer.unref?.();
+}
+
 async function connectionUpdate(update) {
 	const { receivedPendingNotifications, connection, lastDisconnect, isOnline, qr } = update;
 
@@ -303,6 +321,8 @@ async function connectionUpdate(update) {
 	if (connection && global.__panelState) {
 		global.__panelState.connection = connection;
 		if (connection === 'open') {
+			reconnectAttempts = 0;
+			clearScheduledReconnect();
 			handshakeReadyResolve?.();
 			pairingCoordinator.clearCooldown();
 			global.__panelState.connectedAt = Date.now();
@@ -325,31 +345,50 @@ async function connectionUpdate(update) {
 
 	if (receivedPendingNotifications) console.log(chalk.yellow('Waiting for New Message'));
 
-	if (global.__panelState?.stopped && connection === 'close') {
-		console.log(chalk.yellow('Bot stopped via panel — not reconnecting'));
-		return;
-	}
-
-	const output = lastDisconnect?.error?.output;
-	if (output?.payload) {
-		if (output.statusCode === 401) {
+	if (connection === 'close') {
+		const decision = classifyDisconnect(lastDisconnect, {
+			stopped: Boolean(global.__panelState?.stopped),
+			attempt: reconnectAttempts,
+		});
+		if (decision.action === 'stop') {
+			clearScheduledReconnect();
+			console.log(chalk.yellow('Bot stopped via panel — not reconnecting'));
+			return;
+		}
+		if (decision.action === 'logout') {
+			clearScheduledReconnect();
 			console.log(chalk.red('Session logged out. Recreate session...'));
-			fs.rmSync('./sessions', { recursive: true, force: true });
+			try {
+				closeAuthDb?.();
+			} catch {}
+			for (const suffix of ['', '-wal', '-shm']) {
+				try {
+					fs.rmSync(`./sessions/auth.db${suffix}`, { force: true });
+				} catch {}
+			}
 			parentPort.postMessage('restart');
 			return;
-		} else if (output.statusCode === 403) {
+		}
+		if (decision.action === 'ban') {
+			clearScheduledReconnect();
 			console.log(chalk.red('WhatsApp account banned :D'));
 			process.exit(0);
-		} else if (output.statusCode === 515) {
-			console.log(chalk.yellow('Restart Required, Restarting....'));
-		} else if (output.statusCode === 428) {
-			console.log(chalk.yellow('Connection closed, Restarting....'));
-		} else if (output.statusCode === 408) {
-			console.log(chalk.yellow('Connection timed out, Restarting....'));
-		} else {
-			console.log(chalk.red(output.payload.message));
 		}
-		await global.reloadHandler(true);
+		reconnectAttempts += 1;
+		if (decision.statusCode === 515) {
+			console.log(chalk.yellow('Restart Required, Restarting....'));
+		} else if (decision.statusCode === 428) {
+			console.log(chalk.yellow('Connection closed, Reconnecting....'));
+		} else if (decision.statusCode === 408) {
+			console.log(chalk.yellow('Connection timed out, Reconnecting....'));
+		} else if (decision.statusCode === 440) {
+			console.log(chalk.yellow(`Connection conflict (440), Reconnecting in ${Math.round(decision.delayMs / 1000)}s...`));
+		} else if (decision.message) {
+			console.log(chalk.red(decision.message));
+		} else {
+			console.log(chalk.yellow(`Connection closed, Reconnecting in ${Math.round(decision.delayMs / 1000)}s...`));
+		}
+		scheduleReconnect(decision.delayMs);
 	}
 
 	if (!global.db.data) await global.loadDatabase();
@@ -358,7 +397,7 @@ async function connectionUpdate(update) {
 let isInit = true;
 let handler = await import('./handler.js');
 
-global.reloadHandler = async function (restartConn) {
+async function _reloadHandlerImpl(restartConn) {
 	try {
 		const newHandler = await import('./handler.js?update=' + Date.now()).catch(console.error);
 		if (Object.keys(newHandler || {}).length) handler = newHandler;
@@ -367,16 +406,24 @@ global.reloadHandler = async function (restartConn) {
 	}
 
 	if (restartConn) {
-		const oldChats = global.conn.chats;
-		if (!state.creds.registered && (state.creds.me || state.creds.pairingCode)) {
-			delete state.creds.me;
-			delete state.creds.pairingCode;
+		clearScheduledReconnect();
+		const oldConn = global.conn;
+		const oldChats = oldConn?.chats;
+		if (scrubUnregisteredPairingStub(state.creds)) {
 			await saveCreds().catch(() => {});
 		}
 		try {
-			global.conn.ws.close();
+			oldConn?.ev?.removeAllListeners();
 		} catch {}
-		global.conn.ev.removeAllListeners();
+		try {
+			if (typeof oldConn?.end === 'function') {
+				await Promise.race([
+					oldConn.end(new Error('restarting socket')).catch(() => {}),
+					new Promise((resolve) => setTimeout(resolve, 1000)),
+				]);
+			}
+			oldConn?.ws?.close?.();
+		} catch {}
 		handshakeReadyPromise = new Promise((resolve) => {
 			handshakeReadyResolve = resolve;
 		});
@@ -430,6 +477,15 @@ global.reloadHandler = async function (restartConn) {
 
 	isInit = false;
 	return true;
+}
+
+global.reloadHandler = async function (restartConn) {
+	if (!restartConn) return _reloadHandlerImpl(false);
+	if (reloadInFlight) return reloadInFlight;
+	reloadInFlight = _reloadHandlerImpl(true).finally(() => {
+		reloadInFlight = null;
+	});
+	return reloadInFlight;
 };
 
 const pluginFolder = global.__dirname(join(__dirname, './plugins/index'));
@@ -515,12 +571,12 @@ try {
 	console.error('[WEB] تعذّر تشغيل اللوحة:', e && e.message);
 }
 
-// التحديث التلقائي الدوري (يتعطّل أثناء الربط، ويتوقف بـ AUTO_UPDATE=0)
-const AUTO_UPDATE = process.env.AUTO_UPDATE !== '0';
+// التحديث التلقائي الدوري (اختياري — يتفعّل فقط عند ضبط AUTO_UPDATE=1 حتى لا يعيد تشغيل البوت تلقائياً)
+const AUTO_UPDATE = shouldEnableAutoUpdate(process.env.AUTO_UPDATE);
 const AUTO_UPDATE_INTERVAL_MIN = Number(process.env.AUTO_UPDATE_INTERVAL_MIN) || 60;
 if (AUTO_UPDATE && AUTO_UPDATE_INTERVAL_MIN > 0) {
 	setInterval(async () => {
-		if (!conn.authState.creds.registered) return; // لا نقطع عملية الربط
+		if (!global.conn?.authState?.creds?.registered && !global.conn?.authState?.creds?.account) return; // لا نقطع عملية الربط
 		try {
 			await applyUpdate({
 				log: (t) => console.log(t),
@@ -529,8 +585,8 @@ if (AUTO_UPDATE && AUTO_UPDATE_INTERVAL_MIN > 0) {
 		} catch (e) {
 			console.error('[UPDATE]', e && e.message);
 		}
-	}, AUTO_UPDATE_INTERVAL_MIN * 60 * 1000);
-	console.log('🔁 [UPDATE] التحديث التلقائي كل ' + AUTO_UPDATE_INTERVAL_MIN + ' دقيقة (يتوقف بـ AUTO_UPDATE=0)');
+	}, AUTO_UPDATE_INTERVAL_MIN * 60 * 1000).unref?.();
+	console.log('🔁 [UPDATE] التحديث التلقائي كل ' + AUTO_UPDATE_INTERVAL_MIN + ' دقيقة');
 }
 
 async function _quickTest() {
@@ -572,6 +628,7 @@ function closeDB() {
 	try {
 		global.saveDatabaseNow?.();
 		global.db?.sqlite?.close();
+		closeAuthDb?.();
 		console.log('Database closed');
 	} catch (e) {
 		console.error(e);

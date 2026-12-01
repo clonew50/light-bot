@@ -127,7 +127,8 @@ export async function stopSubBot(phone, { reason = 'stopped' } = {}) {
 		}
 		try {
 			live.sock?.ev?.removeAllListeners();
-			live.sock?.ws?.close();
+			live.sock?.end?.(new Error('stopped'));
+			live.sock?.ws?.close?.();
 		} catch {}
 		liveSubBots.delete(phone);
 	}
@@ -166,7 +167,8 @@ async function startSubBotSocket(phone, { waitForHandshake = false } = {}) {
 		if (existing.reconnectTimer) clearTimeout(existing.reconnectTimer);
 		try {
 			existing.sock.ev.removeAllListeners();
-			existing.sock.ws?.close();
+			existing.sock.end?.(new Error('restarting socket'));
+			existing.sock.ws?.close?.();
 		} catch {}
 		liveSubBots.delete(phone);
 	}
@@ -202,7 +204,7 @@ async function startSubBotSocket(phone, { waitForHandshake = false } = {}) {
 		syncFullHistory: false,
 		markOnlineOnConnect: true,
 		connectTimeoutMs: 60000,
-		keepAliveIntervalMs: 30000,
+		keepAliveIntervalMs: 15000,
 		retryRequestDelayMs: 250,
 		maxMsgRetryCount: 5,
 		cachedGroupMetadata: (jid) => entry.sock?.chats?.[jid]?.metadata,
@@ -287,7 +289,7 @@ async function startSubBotSocket(phone, { waitForHandshake = false } = {}) {
 				}
 
 				// Transient disconnect (515 restart required, 428, 408, etc.) -> reconnect if registered or actively pairing
-				if (sock.authState?.creds?.registered || entry.pairStatus === 'pairing_code' || entry.pairStatus === 'qr') {
+				if (sock.authState?.creds?.registered || sock.authState?.creds?.account || entry.pairStatus === 'pairing_code' || entry.pairStatus === 'qr') {
 					entry.connection = 'reconnecting';
 					if (errMsg && !rec.pairedAt) entry.pairError = errMsg;
 					entry.reconnectTimer = setTimeout(() => {
