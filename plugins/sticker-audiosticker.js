@@ -5,8 +5,11 @@ import { promisify } from 'util';
 import { writeFileSync, unlinkSync, existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { getFfmpegPath, getFfprobePath } from '../lib/ffmpeg.js';
 
 const execAsync = promisify(exec);
+const FFMPEG = getFfmpegPath() || 'ffmpeg';
+const FFPROBE = getFfprobePath() || 'ffprobe';
 const pending = new Map();
 let isPatched = false;
 const MAX_DURATION_SEC = 30;
@@ -39,7 +42,7 @@ function patchProto(M) {
 async function getVideoFPS(inputPath) {
   try {
     const { stdout } = await execAsync(
-      `ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of default=noprint_wrappers=1:nokey=1 "${inputPath}"`,
+      `"${FFPROBE}" -v error -select_streams v:0 -show_entries stream=r_frame_rate -of default=noprint_wrappers=1:nokey=1 "${inputPath}"`,
       { timeout: 10000 }
     );
     let fps = stdout.trim();
@@ -56,7 +59,7 @@ async function getVideoFPS(inputPath) {
 async function getMediaDurationSec(filePath) {
   try {
     const { stdout } = await execAsync(
-      `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`,
+      `"${FFPROBE}" -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`,
       { timeout: 10000 }
     );
     const sec = Math.round(parseFloat(stdout.trim()));
@@ -94,7 +97,7 @@ async function videoToStickerWebp(videoBuffer) {
       if (i > 0) tempFiles.push(tryPath);
 
       const vf = `fps=${fps},scale=${size}:${size}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${size}:${size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`;
-      const cmd = `ffmpeg -y -i "${inPath}" -vf "${vf}" -c:v libwebp -lossless 0 -compression_level ${comp} -q:v ${q} -loop 0 -preset default -an -t ${dur} "${tryPath}"`;
+      const cmd = `"${FFMPEG}" -y -i "${inPath}" -vf "${vf}" -c:v libwebp -lossless 0 -compression_level ${comp} -q:v ${q} -loop 0 -preset default -an -t ${dur} "${tryPath}"`;
       await execAsync(cmd, { timeout: 120000 });
 
       if (existsSync(tryPath)) {
@@ -134,7 +137,7 @@ async function extractAudioM4a(inputBuffer, isVideo = true, maxDurationSec = nul
     if (isVideo) {
       try {
         const { stdout } = await execAsync(
-          `ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of default=noprint_wrappers=1:nokey=1 "${inPath}"`,
+          `"${FFPROBE}" -v error -select_streams a:0 -show_entries stream=codec_type -of default=noprint_wrappers=1:nokey=1 "${inPath}"`,
           { timeout: 10000 }
         );
         hasAudio = stdout.trim().includes('audio');
@@ -147,10 +150,10 @@ async function extractAudioM4a(inputBuffer, isVideo = true, maxDurationSec = nul
 
     if (isVideo && !hasAudio) {
       const silentDur = maxDurationSec ? Math.min(maxDurationSec, MAX_DURATION_SEC) : 3;
-      const silentCmd = `ffmpeg -y -f lavfi -i anullsrc=r=44100:cl=stereo -t ${silentDur} -c:a aac -b:a 128k "${outPath}"`;
+      const silentCmd = `"${FFMPEG}" -y -f lavfi -i anullsrc=r=44100:cl=stereo -t ${silentDur} -c:a aac -b:a 128k "${outPath}"`;
       await execAsync(silentCmd, { timeout: 90000 });
     } else {
-      const cmd = `ffmpeg -y -i "${inPath}" ${durArg} -vn -c:a aac -b:a 128k -ar 44100 -ac 2 "${outPath}"`;
+      const cmd = `"${FFMPEG}" -y -i "${inPath}" ${durArg} -vn -c:a aac -b:a 128k -ar 44100 -ac 2 "${outPath}"`;
       await execAsync(cmd, { timeout: 90000 });
     }
 

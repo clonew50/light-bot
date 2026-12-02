@@ -4,6 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
+import { getFfmpegPath } from '../lib/ffmpeg.js';
 
 let sharp;
 try { sharp = (await import('sharp')).default; } catch { sharp = null; }
@@ -28,7 +29,7 @@ async function toOpus(buf) {
     fs.writeFileSync(i, buf);
     try {
         await new Promise((res, rej) => {
-            const ff = spawn('ffmpeg', ['-y','-i',i,'-vn','-af','volume=0.7,alimiter=limit=0.9','-c:a','libopus','-b:a','64k','-vbr','on','-ar','48000','-ac','1',o]);
+            const ff = spawn(getFfmpegPath() || 'ffmpeg', ['-y','-i',i,'-vn','-af','volume=0.7,alimiter=limit=0.9','-c:a','libopus','-b:a','64k','-vbr','on','-ar','48000','-ac','1',o]);
             let e=''; ff.stderr.on('data',d=>e+=d);
             ff.on('error',rej);
             ff.on('close',c=>c===0?res():rej(new Error(e.slice(-300))));

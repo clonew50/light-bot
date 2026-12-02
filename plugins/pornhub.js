@@ -6,8 +6,10 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 
+import { getFfmpegPath } from '../lib/ffmpeg.js';
+
 const execFileAsync = promisify(execFile);
-const FFMPEG_PATH = '/usr/bin/ffmpeg';
+const FFMPEG_PATH = getFfmpegPath() || '/usr/bin/ffmpeg';
 const TMP_DIR = path.join(process.cwd(), 'data/tmp');
 
 const PH_HEADERS = {

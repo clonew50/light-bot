@@ -4,6 +4,7 @@ import yts from 'yt-search';
 import YTMusic from 'ytmusic-api';
 import sharp from 'sharp';
 import { downloadYouTubeMedia } from '../lib/ytdl.js';
+import { getFfmpegPath } from '../lib/ffmpeg.js';
 
 const FFMPEG_BITRATE = '16k';
 const FFMPEG_SAMPLE_RATE = '24000';
@@ -84,7 +85,7 @@ function secondsFromTimestamp(timestamp = '') {
 
 async function compressAudio(inputBuffer) {
     return new Promise((resolve, reject) => {
-        const ffmpeg = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-c:a', FFMPEG_CODEC, '-b:a', FFMPEG_BITRATE, '-ar', FFMPEG_SAMPLE_RATE, '-ac', FFMPEG_CHANNELS, '-application', 'audio', '-f', FFMPEG_FORMAT, 'pipe:1']);
+        const ffmpeg = spawn(getFfmpegPath() || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-c:a', FFMPEG_CODEC, '-b:a', FFMPEG_BITRATE, '-ar', FFMPEG_SAMPLE_RATE, '-ac', FFMPEG_CHANNELS, '-application', 'audio', '-f', FFMPEG_FORMAT, 'pipe:1']);
         const chunks = []; ffmpeg.stdout.on('data', chunk => chunks.push(chunk));
         ffmpeg.on('close', code => { if (code!== 0) return reject(new Error(`Failed to process audio via FFmpeg (code: ${code})`)); resolve(Buffer.concat(chunks)); });
         ffmpeg.stdin.on('error', () => {}); ffmpeg.stdin.end(inputBuffer);
