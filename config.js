@@ -2,8 +2,27 @@ import { watchFile, unwatchFile } from 'fs';
 import chalk from 'chalk';
 import { fileURLToPath } from 'url';
 
-global.pairingNumber = 201505362172;
-global.owner = [
+// Owner / pairing identity. Kept as defaults for backwards compatibility, but can
+// be overridden without touching source: BOT_PHONE=2015..., BOT_OWNERS="123:name,456:name".
+global.pairingNumber = Number(String(process.env.BOT_PHONE || '201505362172').replace(/[^0-9]/g, ''));
+
+function parseOwnerEnv(raw) {
+	if (!raw) return null;
+	const list = String(raw)
+		.split(',')
+		.map((entry) => entry.trim())
+		.filter(Boolean)
+		.map((entry) => {
+			const [number, name, dev] = entry.split(':');
+			const digits = String(number || '').replace(/[^0-9]/g, '');
+			if (!digits) return null;
+			return [digits, (name || '').trim() || 'Owner', dev === undefined ? true : dev !== '0' && dev !== 'false'];
+		})
+		.filter(Boolean);
+	return list.length ? list : null;
+}
+
+global.owner = parseOwnerEnv(process.env.BOT_OWNERS) || [
 	['201212446299', 'clonew50', true],
 	['79006443503783', 'Clonew50', true]
 ];

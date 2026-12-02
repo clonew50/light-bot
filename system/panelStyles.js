@@ -14,7 +14,7 @@ export const PANEL_CSS = `
     --line-strong:#323d52;
     --txt:#eef2f7;
     --mut:#9aa6b8;
-    --dim:#6c788e;
+    --dim:#8a9bad; /* 6.0:1 on --surface (was #6c788e at 3.9:1, below WCAG AA) */
     --acc:#10b981;
     --acc-hover:#059669;
     --acc-soft:rgba(16,185,129,.14);

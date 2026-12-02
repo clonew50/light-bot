@@ -108,7 +108,6 @@ function resolveOwnerJids() {
 			}
 		}
 	}
-	if (!out.length) out.push('201212446299@s.whatsapp.net');
 	return out;
 }
 

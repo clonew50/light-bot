@@ -6,6 +6,13 @@ yarn-error.log*
 data/*.db-wal
 data/*.db-shm
 
+# Runtime databases, cookie jars and panel state (contain user/session data)
+data/*.db
+data/*-cookies.txt
+data/bug-reports.json
+system/bots-state.json
+cookies.txt
+
 # WhatsApp session / auth state
 session/
 sessions/
