@@ -1,7 +1,49 @@
 import { runAiAgent, isBotGeneratedMessage, clearAiAgentMemory } from '../lib/aiAgent.js';
+import { hasMediaAttachment } from '../lib/aiAttachments.js';
 
 // الأمر الأساسي المعروض للمستخدم (نصي،不是 regex) لتفادي طباعة الـ regex في الرسائل.
 const PRIMARY_TRIGGER = 'ai';
+
+// WhatsApp truncates very long messages, so long answers are split on paragraph
+// boundaries into a few clean messages instead of one unreadable wall of text.
+const WHATSAPP_TEXT_LIMIT = 3500;
+
+function splitWhatsAppText(text, limit = WHATSAPP_TEXT_LIMIT) {
+	const raw = String(text || '').trim();
+	if (!raw) return [];
+	if (raw.length <= limit) return [raw];
+
+	const chunks = [];
+	let current = '';
+	for (const block of raw.split(/\n{2,}/)) {
+		const piece = block.length > limit ? block.slice(0, limit) : block;
+		if (!current) current = piece;
+		else if (current.length + 2 + piece.length <= limit) current += `\n\n${piece}`;
+		else {
+			chunks.push(current);
+			current = piece;
+		}
+	}
+	if (current) chunks.push(current);
+
+	const hardSplit = new RegExp(`[\\s\\S]{1,${limit}}`, 'g');
+	return chunks
+		.flatMap((chunk) => (chunk.length <= limit ? [chunk] : chunk.match(hardSplit) || [chunk]))
+		.slice(0, 4);
+}
+
+async function sendAgentReply(replyFn, text) {
+	const parts = splitWhatsAppText(text);
+	for (const part of parts) {
+		await replyFn(part);
+	}
+}
+
+function friendlyAgentError(err) {
+	const raw = String(err?.message || err || '').trim();
+	const short = raw && raw.length <= 160 && !/https?:\/\//i.test(raw) ? `\n_${raw}_` : '';
+	return `⚠️ *تعذر تنفيذ الطلب*\n• حصلت مشكلة مؤقتة في مزود الذكاء الاصطناعي.\n• جرّب تبعت الطلب تاني بعد لحظات.${short}`;
+}
 
 const handledAutoMsgIds = new Set();
 function trackHandledMessage(msgId) {
@@ -54,6 +96,10 @@ const handler = async (m, extra) => {
 			return m.reply(
 				`🤖 *تم تفعيل وضع الوكيل الذكي في هذا الشات!*\n` +
 				`اكتب أي طلب مباشرة من غير ما تكتب أمر، وأنا هفهمه وأشغله لك تلقائياً.\n\n` +
+				`• *أكواد مؤقتة:* يشغّل كود لحل أي طلب (طقس، أخبار، حسابات، APIs).\n` +
+				`• *فهم البيئة:* يحلل البوت و node_modules قبل ما يكتب الكود.\n` +
+				`• *ذاكرة مؤقتة:* بيفتكر اللي قلته في الشات.\n` +
+				`• *مرفقات:* صور، ستيكرات، صوت وفيديو.\n\n` +
 				`• لإيقاف الوضع اكتب: *${trig}*\n` +
 				`• لمسح الذاكرة اكتب: *${trig} reset*`
 			);
@@ -61,22 +107,21 @@ const handler = async (m, extra) => {
 		return m.reply(`🛑 *تم إيقاف وضع الوكيل الذكي في هذا الشات.*\nلتشغيله مرة تانية اكتب: *${trig}*`);
 	}
 
-	// 2. طلب واحد (مباشر أو عبر رد على رسالة).
+	// 2. طلب واحد (مباشر، عبر رد على رسالة، أو عبر صورة/ستيكر/صوت/فيديو مرفق).
 	const prompt = trimmed || String(m.quoted?.text || '').trim();
-	if (!prompt) return false;
+	if (!prompt && !hasMediaAttachment(m)) return false;
 
 	try {
 		await conn.sendMessage(m.chat, { react: { text: '🤖', key: m.key } }).catch(() => {});
 		const result = await runAiAgent(prompt, m, extra);
 		if (result?.text) {
-			await m.reply(result.text);
+			await sendAgentReply((part) => m.reply(part), result.text);
 		}
 		await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
 	} catch (err) {
 		console.error('[AI-AGENT]', err);
 		await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } }).catch(() => {});
-		const msg = err?.message || String(err);
-		await m.reply(`⚠️ تعذر تنفيذ الطلب بالوكيل الذكي:\n${msg}`);
+		await sendAgentReply((part) => m.reply(part), friendlyAgentError(err));
 	}
 
 	return true;
@@ -85,7 +130,7 @@ const handler = async (m, extra) => {
 handler.before = async function (m, extra) {
 	if (!m || m.isBaileys) return false;
 	const text = typeof m.text === 'string' ? m.text.trim() : '';
-	if (!text) return false;
+	if (!text && !hasMediaAttachment(m)) return false;
 
 	// لا نعترض الأوامر prefixes (مثل .ai، .menu، .ping، > ...) حتى تُكمل سيرها الطبيعي.
 	// match[0][0] هو أول مجموعة capturing من exec؛ لو فاضي/Null فالرسالة ليست أمر.
@@ -94,6 +139,8 @@ handler.before = async function (m, extra) {
 
 	const chat = global.db?.data?.chats?.[m.chat];
 	if (!chat?.aiAgent) return false;
+	// حتى لو الرسالة من غير نص، لو فيها صورة/ستيكر/صوت/فيديو (أو رد عليها) لازم الوكيل يقراها.
+	if (!text && !hasMediaAttachment(m)) return false;
 
 	// لا تُرد على رسالة لبوت آخر — يمنع حلقات الصدى بين البوتات في الجروب.
 	try {
@@ -107,13 +154,13 @@ handler.before = async function (m, extra) {
 	try {
 		const result = await runAiAgent(text, m, { ...extra, conn: this, sock: this }, { maxTurns: 10 });
 		if (result?.text) {
-			await m.reply(result.text);
+			await sendAgentReply((part) => m.reply(part), result.text);
 		}
 		await this.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
 	} catch (err) {
 		console.error('[AI-AGENT:AUTO]', err);
 		await this.sendMessage(m.chat, { react: { text: '❌', key: m.key } }).catch(() => {});
-		await m.reply(`⚠️ حصل خطأ في الوكيل الذكي:\n${err?.message || err}`);
+		await sendAgentReply((part) => m.reply(part), friendlyAgentError(err));
 	}
 
 	return true;
