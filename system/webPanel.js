@@ -13,6 +13,7 @@ import {
 	renderAdminPanelHtml,
 	renderAdminLoginHtml,
 	renderMaintenanceHtml,
+	renderNotFoundHtml,
 	INSTALL_RENDER_JS,
 } from './panelViews.js';
 import {
@@ -502,8 +503,53 @@ function isMaintenanceActive() {
 	}
 }
 
-let cachedCatalogPluginsRef = null;
-let cachedCatalogKeysCount = -1;
+// Arabic-first labels so the portal and the admin command browser read naturally.
+const CATEGORY_LABELS = {
+	ai: 'ذكاء اصطناعي',
+	tools: 'أدوات',
+	downloader: 'تحميل',
+	group: 'المجموعات',
+	groups: 'المجموعات',
+	admin: 'إدارة',
+	owner: 'المالك',
+	game: 'ألعاب',
+	games: 'ألعاب',
+	sticker: 'ستيكرات',
+	image: 'صور',
+	canvas: 'تصميم',
+	media: 'وسائط',
+	audio: 'صوت',
+	video: 'فيديو',
+	text: 'نصوص',
+	islam: 'إسلاميات',
+	info: 'معلومات',
+	search: 'بحث',
+	economy: 'اقتصاد',
+	rpg: 'آر بي جي',
+	anime: 'أنمي',
+	fun: 'ترفيه',
+	main: 'أساسي',
+	misc: 'متنوعة',
+	store: 'متجر',
+	crm: 'إدارة العملاء',
+	panel: 'لوحة التحكم',
+	system: 'النظام',
+	bot: 'البوت',
+	translate: 'ترجمة',
+	download: 'تحميل',
+	uploader: 'رفع',
+	internet: 'إنترنت',
+	database: 'قواعد بيانات',
+	maker: 'صناعة',
+	buscador: 'بحث',
+	test: 'اختبار',
+	xp: 'نقاط XP',
+	adult: 'للبالغين',
+	'+18': 'للبالغين',
+	'N O U R': 'متنوعة',
+};
+
+let cachedCatalogPluginsRef = null;let cachedCatalogKeysCount = -1;
 let cachedCatalogFirstKey = '';
 let cachedCatalogLastKey = '';
 let cachedCatalogBase = null;
@@ -541,7 +587,7 @@ function getCommandsCatalogBase() {
 		} else if (typeof cmd === 'string') triggers.push(cmd);
 		if (!triggers.length) continue;
 		const category = (Array.isArray(p.tags) && p.tags[0]) || 'misc';
-		const categoryLabel = category.charAt(0).toUpperCase() + category.slice(1);
+		const categoryLabel = CATEGORY_LABELS[category] || category.charAt(0).toUpperCase() + category.slice(1);
 		const description = (Array.isArray(p.help) && p.help[0]) || '';
 		const entry = {
 			primary: triggers[0],
@@ -1412,7 +1458,7 @@ export async function handleWebRequest(req, res, client, options = {}) {
 		}
 	}
 
-	return sendHtml(res, 404, '<h3 style="font-family:sans-serif">404</h3>');
+	return sendHtml(res, 404, renderNotFoundHtml(), isHead);
 }
 
 /* ============================== Startup ============================== */

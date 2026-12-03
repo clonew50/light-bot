@@ -651,9 +651,9 @@ ${SHARED_HEAD_ASSETS}
     </div>
 
     <div class="cmd-toolbar">
-      <div class="search-wrap">
-        <label for="pubCmdSearch" class="hidden">بحث في الأوامر</label>
-        <input id="pubCmdSearch" placeholder="ابحث عن أمر أو وصف (مثال: menu, sticker, hd)..." oninput="filterPublicCommands()" style="width:100%;min-height:40px;padding:8px 12px;border-radius:6px;background:var(--bg);border:1px solid var(--line-strong);color:var(--txt)"/>
+      <div class="field" style="margin-bottom:0">
+        <label for="pubCmdSearch">بحث في الأوامر</label>
+        <input id="pubCmdSearch" placeholder="ابحث باسم الأمر أو الوصف أو التصنيف (مثال: menu، ستيكر، تحميل)..." oninput="filterPublicCommands()"/>
       </div>
     </div>
 
@@ -1178,10 +1178,20 @@ ${SHARED_HEAD_ASSETS}
 <style>${PANEL_CSS}</style>
 </head>
 <body>
-<div class="login-wrap">
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="/"><span class="wordmark-icon">Y</span><span>Yono</span></a>
+    <nav class="topnav" aria-label="التنقل">
+      <a href="/">البوابة العامة</a>
+      <a href="/admin">لوحة الإدارة</a>
+    </nav>
+    <div class="top-cta"><a class="btn sm ghost" href="/">البوابة العامة</a></div>
+  </div>
+</header>
+<div class="login-wrap auth-wrap">
   <div class="login-card">
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
-      <div class="wordmark-icon" style="width:40px;height:40px;font-size:17px">A</div>
+      <div class="wordmark-icon" style="width:40px;height:40px;font-size:17px">Y</div>
       <div>
         <h1 class="login-title" style="margin-bottom:0">لوحة تحكم الإدارة</h1>
         <div class="muted">إدارة البوت الأساسي · الإعدادات · البوتات الفرعية</div>
@@ -1403,7 +1413,7 @@ ${SHARED_HEAD_ASSETS}
 
       <!-- Section: Bot Settings & Send Studio -->
       <section class="grid-12 section-gap reveal-d2" data-section="settings send">
-        <div class="surface col-6" data-section="settings">
+        <div class="surface col-6">
           <div class="surface-head">
             <div>
               <h2 class="surface-title">إعدادات سلوك البوت الأساسي</h2>
@@ -1446,7 +1456,7 @@ ${SHARED_HEAD_ASSETS}
           </div>
         </div>
 
-        <div class="surface col-6" data-section="send">
+        <div class="surface col-6">
           <div class="surface-head">
             <div>
               <h2 class="surface-title">إرسال رسالة من البوت</h2>
@@ -1786,7 +1796,7 @@ async function loadCommands(){
     + '<div class="cmd-card-top"><span class="cmd-code">.' + esc(c.primary) + '</span><span class="cmd-meta">' + esc(c.categoryLabel) + '</span></div>'
     + '<div class="cmd-desc">' + esc(c.description || c.primary) + '</div>'
     + '</button>'
-  ).join('') || '<div class="muted">لا توجد أوامر مطابقة</div>';
+        ).join('') || '<div class="muted">لا توجد أوامر مطابقة للبحث.</div>';
   const meta=$('cmdMeta'); if(meta) meta.textContent = r.filtered+' من '+r.total+' أمر'+(r.truncated?' (مقتطع)':'');
 }
 
@@ -1922,12 +1932,54 @@ async function refresh(){
 
 ${AMBIENT_EFFECTS_JS}
 
+// Start on the overview exactly like the sidebar/mobile nav say, so no section
+// is stacked on top of another before the first click.
+showSection('all');
 setInterval(refresh, 3000);
 setInterval(loadCommands, 15000);
 refresh();
 loadCommands();
 initAmbientCanvas();
 </script>
+</body>
+</html>`;
+}
+
+/* =====================================================================
+ * 404 — same shell, header and typography as every other panel page
+ * ===================================================================== */
+export function renderNotFoundHtml() {
+	return `<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="emerald">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>الصفحة غير موجودة — Yono</title>
+${SHARED_HEAD_ASSETS}
+<style>${PANEL_CSS}</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="/"><span class="wordmark-icon">Y</span><span>Yono</span></a>
+    <nav class="topnav" aria-label="التنقل">
+      <a href="/">البوابة العامة</a>
+      <a href="/admin">لوحة الإدارة</a>
+    </nav>
+    <div class="top-cta"><a class="btn sm ghost" href="/">البوابة العامة</a></div>
+  </div>
+</header>
+<div class="login-wrap auth-wrap">
+  <div class="login-card" style="text-align:center">
+    <div class="wordmark-icon" style="width:44px;height:44px;font-size:18px;margin:0 auto 16px">Y</div>
+    <h1 class="login-title">الصفحة غير موجودة</h1>
+    <div class="login-sub">الرابط الذي طلبته غير متاح في لوحة يونو. جرّب الصفحة الرئيسية أو لوحة الإدارة.</div>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <a class="btn primary sm" href="/">العودة للبوابة العامة</a>
+      <a class="btn ghost sm" href="/admin">لوحة الإدارة</a>
+    </div>
+  </div>
+</div>
 </body>
 </html>`;
 }
@@ -1946,9 +1998,19 @@ ${SHARED_HEAD_ASSETS}
 <style>${PANEL_CSS}</style>
 </head>
 <body>
-<div class="login-wrap">
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="/"><span class="wordmark-icon">Y</span><span>Yono</span></a>
+    <nav class="topnav" aria-label="التنقل">
+      <a href="/">البوابة العامة</a>
+      <a href="/admin">لوحة الإدارة</a>
+    </nav>
+    <div class="top-cta"><a class="btn sm ghost" href="/admin">دخول الإدارة</a></div>
+  </div>
+</header>
+<div class="login-wrap auth-wrap">
   <div class="login-card" style="text-align:center">
-    <div class="wordmark-icon" style="width:44px;height:44px;font-size:18px;margin:0 auto 16px">M</div>
+    <div class="wordmark-icon" style="width:44px;height:44px;font-size:18px;margin:0 auto 16px">Y</div>
     <h1 class="login-title">الموقع تحت الصيانة</h1>
     <div class="login-sub">يتم تحديث البوت وصيانته حالياً. يرجى المحاولة بعد قليل.</div>
     ${msg ? `<div class="err-banner" style="margin-top:12px">${esc(msg)}</div>` : ''}

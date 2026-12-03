@@ -39,6 +39,28 @@ async function sendAgentReply(replyFn, text) {
 	}
 }
 
+// Documents the agent built (PDF/DOCX/TXT/…) are delivered as real WhatsApp files.
+async function sendAgentDocuments(conn, m, documents, replyFn) {
+	for (const doc of Array.isArray(documents) ? documents : []) {
+		if (!doc?.buffer?.length) continue;
+		try {
+			await conn.sendMessage(
+				m.chat,
+				{
+					document: doc.buffer,
+					mimetype: doc.mimetype || 'application/octet-stream',
+					fileName: doc.fileName || 'document',
+					caption: `📎 *${doc.fileName || 'document'}*`,
+				},
+				{ quoted: m }
+			);
+		} catch (err) {
+			console.error('[AI-AGENT:DOC]', doc?.fileName, err?.message || err);
+			await replyFn(`⚠️ تم إنشاء الملف *${doc.fileName}* لكن إرساله فشل، جرّب تاني.`).catch(() => {});
+		}
+	}
+}
+
 function friendlyAgentError(err) {
 	const raw = String(err?.message || err || '').trim();
 	const short = raw && raw.length <= 160 && !/https?:\/\//i.test(raw) ? `\n_${raw}_` : '';
@@ -99,7 +121,9 @@ const handler = async (m, extra) => {
 				`• *أكواد مؤقتة:* يشغّل كود لحل أي طلب (طقس، أخبار، حسابات، APIs).\n` +
 				`• *فهم البيئة:* يحلل البوت و node_modules قبل ما يكتب الكود.\n` +
 				`• *ذاكرة مؤقتة:* بيفتكر اللي قلته في الشات.\n` +
-				`• *مرفقات:* صور، ستيكرات، صوت وفيديو.\n\n` +
+				`• *مرفقات:* صور، ستيكرات، صوت وفيديو.\n` +
+				`• *مستندات:* يقرا PDF و Word و Excel ويصنع لك ملف جاهز.\n` +
+				`• *بحث في النت:* يبحث ويفتح الصفحات ويجاوبك من المصادر الحقيقية.\n\n` +
 				`• لإيقاف الوضع اكتب: *${trig}*\n` +
 				`• لمسح الذاكرة اكتب: *${trig} reset*`
 			);
@@ -117,6 +141,7 @@ const handler = async (m, extra) => {
 		if (result?.text) {
 			await sendAgentReply((part) => m.reply(part), result.text);
 		}
+		await sendAgentDocuments(conn, m, result?.documents, (part) => m.reply(part));
 		await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
 	} catch (err) {
 		console.error('[AI-AGENT]', err);
@@ -156,6 +181,7 @@ handler.before = async function (m, extra) {
 		if (result?.text) {
 			await sendAgentReply((part) => m.reply(part), result.text);
 		}
+		await sendAgentDocuments(this, m, result?.documents, (part) => m.reply(part));
 		await this.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
 	} catch (err) {
 		console.error('[AI-AGENT:AUTO]', err);
@@ -166,7 +192,7 @@ handler.before = async function (m, extra) {
 	return true;
 };
 
-handler.help = ['ai (تفعيل/إيقاف/مسح)', 'ai <طلب>', 'ذكي', 'وكيل', 'مساعد'];
+handler.help = ['ai (تفعيل/إيقاف/مسح)', 'ai <طلب>', 'ai ملف/مستند <طلب>', 'ذكي', 'وكيل', 'مساعد'];
 handler.tags = ['ai', 'tools'];
 handler.command = new RegExp(`^(ai|agent|aiagent|ذكاء|ذكي|وكيل|مساعد)$`, 'i');
 

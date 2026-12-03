@@ -385,7 +385,7 @@ export const PANEL_CSS = `
 
   /* ---------- Commands Explorer & Category Bars ---------- */
   .cmd-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-  .cmd-toolbar .search-wrap{flex:1;min-width:200px}
+  .cmd-toolbar .field{flex:1;min-width:200px}
   .cat-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
   .cat-btn{
     min-height:32px;padding:5px 11px;border-radius:5px;border:1px solid var(--line);
@@ -503,16 +503,25 @@ export const PANEL_CSS = `
   .mobile-nav{
     display:none;gap:6px;overflow-x:auto;padding:10px 14px;
     border-bottom:1px solid var(--line);background:var(--bg-elevated);
+    flex-wrap:nowrap;scrollbar-width:none;
   }
+  .mobile-nav::-webkit-scrollbar{display:none}
+  .mobile-nav .seg-btn{flex:0 0 auto}
   @media(max-width:960px){
     .sidebar{display:none}
     .mobile-nav{display:flex}
     .admin-topbar{padding:10px 14px}
     .admin-content{padding:16px 14px}
   }
+  @media(max-width:560px){
+    .admin-topbar .meta-line{display:none}
+    .breadcrumb{font-size:12.5px}
+  }
 
   /* ---------- Login & Maintenance ---------- */
   .login-wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
+  .auth-wrap{min-height:calc(100vh - 56px)}
+  @media(max-width:600px){.auth-wrap{min-height:auto;padding:28px 16px 40px}}
   .login-card{
     width:100%;max-width:420px;background:var(--surface);border:1px solid var(--line-strong);
     border-radius:var(--radius-lg);padding:28px;
