@@ -1,5 +1,63 @@
 import { runAiAgent, isBotGeneratedMessage, clearAiAgentMemory } from '../lib/aiAgent.js';
 import { hasMediaAttachment } from '../lib/aiAttachments.js';
+import { buildWhatsAppMediaContent } from '../lib/aiMediaSend.js';
+import { startScheduler } from '../lib/aiScheduler.js';
+
+// ---------------------------------------------------------------- abuse guard
+// Every AI request costs quota and CPU, so one chat cannot flood the bot.
+const RATE_WINDOW_MS = 5 * 60 * 1000;
+const RATE_MAX_REQUESTS = 15;
+const rateBuckets = new Map();
+const busyChats = new Set();
+
+function rateLimitKey(m) {
+	return `${m?.chat || ''}::${m?.sender || ''}`;
+}
+
+function reserveAgentSlot(m) {
+	const key = rateLimitKey(m);
+	const now = Date.now();
+	const bucket = (rateBuckets.get(key) || []).filter((at) => now - at < RATE_WINDOW_MS);
+	if (bucket.length >= RATE_MAX_REQUESTS) {
+		const retryAfterMs = RATE_WINDOW_MS - (now - bucket[0]);
+		return { ok: false, retryAfterMs, reason: `⚠️ بعتّ طلبات كتير في وقت قصير. استنى ${Math.ceil(retryAfterMs / 60000)} دقيقة وجرّب تاني.` };
+	}
+	if (busyChats.has(m?.chat)) {
+		return { ok: false, retryAfterMs: 5000, reason: '⏳ فيه طلب شغال بالفعل في الشات ده — استنى رده الأول.' };
+	}
+	bucket.push(now);
+	rateBuckets.set(key, bucket);
+	if (rateBuckets.size > 500) {
+		for (const [oldKey, times] of rateBuckets) {
+			if (!times.some((at) => now - at < RATE_WINDOW_MS)) rateBuckets.delete(oldKey);
+		}
+	}
+	if (m?.chat) busyChats.add(m.chat);
+	return { ok: true };
+}
+
+function releaseAgentSlot(m) {
+	if (m?.chat) busyChats.delete(m.chat);
+}
+
+// ------------------------------------------------------------ task scheduler
+let schedulerStarted = false;
+function ensureScheduler() {
+	if (schedulerStarted) return;
+	schedulerStarted = true;
+	startScheduler({
+		deliver: async (task) => {
+			// Wait briefly for the socket after a restart instead of burning retries.
+			for (let i = 0; i < 10 && !global.conn?.sendMessage; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 2000));
+			}
+			if (!global.conn?.sendMessage) throw new Error('WhatsApp connection is not ready.');
+			await global.conn.sendMessage(task.chat, { text: `⏰ *تذكير*\n${task.message}` });
+		},
+	});
+}
+
+ensureScheduler();
 
 // الأمر الأساسي المعروض للمستخدم (نصي،不是 regex) لتفادي طباعة الـ regex في الرسائل.
 const PRIMARY_TRIGGER = 'ai';
@@ -57,6 +115,21 @@ async function sendAgentDocuments(conn, m, documents, replyFn) {
 		} catch (err) {
 			console.error('[AI-AGENT:DOC]', doc?.fileName, err?.message || err);
 			await replyFn(`⚠️ تم إنشاء الملف *${doc.fileName}* لكن إرساله فشل، جرّب تاني.`).catch(() => {});
+		}
+	}
+}
+
+// Real binary files (APK, EXE, ZIP, images, video, audio…) the agent resolved are
+// delivered as actual WhatsApp media/document messages.
+async function sendAgentMedia(conn, m, media, replyFn) {
+	for (const item of Array.isArray(media) ? media : []) {
+		if (!item?.buffer?.length) continue;
+		try {
+			const content = buildWhatsAppMediaContent(item, item.caption || '');
+			await conn.sendMessage(m.chat, content, { quoted: m });
+		} catch (err) {
+			console.error('[AI-AGENT:MEDIA]', item?.fileName, err?.message || err);
+			await replyFn(`⚠️ تم تجهيز *${item?.fileName || 'الملف'}* لكن إرساله فشل، جرّب تاني.`).catch(() => {});
 		}
 	}
 }
@@ -123,7 +196,12 @@ const handler = async (m, extra) => {
 				`• *ذاكرة مؤقتة:* بيفتكر اللي قلته في الشات.\n` +
 				`• *مرفقات:* صور، ستيكرات، صوت وفيديو.\n` +
 				`• *مستندات:* يقرا PDF و Word و Excel ويصنع لك ملف جاهز.\n` +
-				`• *بحث في النت:* يبحث ويفتح الصفحات ويجاوبك من المصادر الحقيقية.\n\n` +
+				`• *بحث في النت:* يبحث ويفتح الصفحات ويجاوبك من المصادر الحقيقية.\n` +
+				`• *ملفات ووسائط:* يبعتلك APK أو برنامج أو صورة أو فيديو أو صوت كملف حقيقي.\n` +
+				`• *ذاكرة دائمة:* يفتكر تفضيلاتك بعد إعادة التشغيل وفي أي محادثة.\n` +
+				`• *مستندات من رابط:* يقرا PDF/Word/Excel من أي لينك ويلخصه.\n` +
+				`• *تذكيرات دائمة:* "فكرني بعد ساعة" — بتفضل محفوظة حتى بعد إعادة التشغيل.\n` +
+				`• *توسيع البوت (للمالك):* يضيف أمر جديد أو يصلّح كود بلجن بنفسه.\n\n` +
 				`• لإيقاف الوضع اكتب: *${trig}*\n` +
 				`• لمسح الذاكرة اكتب: *${trig} reset*`
 			);
@@ -135,6 +213,9 @@ const handler = async (m, extra) => {
 	const prompt = trimmed || String(m.quoted?.text || '').trim();
 	if (!prompt && !hasMediaAttachment(m)) return false;
 
+	const slot = reserveAgentSlot(m);
+	if (!slot.ok) return m.reply(slot.reason);
+
 	try {
 		await conn.sendMessage(m.chat, { react: { text: '🤖', key: m.key } }).catch(() => {});
 		const result = await runAiAgent(prompt, m, extra);
@@ -142,11 +223,14 @@ const handler = async (m, extra) => {
 			await sendAgentReply((part) => m.reply(part), result.text);
 		}
 		await sendAgentDocuments(conn, m, result?.documents, (part) => m.reply(part));
+		await sendAgentMedia(conn, m, result?.media, (part) => m.reply(part));
 		await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
 	} catch (err) {
 		console.error('[AI-AGENT]', err);
 		await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } }).catch(() => {});
 		await sendAgentReply((part) => m.reply(part), friendlyAgentError(err));
+	} finally {
+		releaseAgentSlot(m);
 	}
 
 	return true;
@@ -176,23 +260,29 @@ handler.before = async function (m, extra) {
 	if (msgId && handledAutoMsgIds.has(msgId)) return false;
 	trackHandledMessage(msgId);
 
+	const slot = reserveAgentSlot(m);
+	if (!slot.ok) return false;
+
 	try {
 		const result = await runAiAgent(text, m, { ...extra, conn: this, sock: this }, { maxTurns: 10 });
 		if (result?.text) {
 			await sendAgentReply((part) => m.reply(part), result.text);
 		}
 		await sendAgentDocuments(this, m, result?.documents, (part) => m.reply(part));
+		await sendAgentMedia(this, m, result?.media, (part) => m.reply(part));
 		await this.sendMessage(m.chat, { react: { text: '✅', key: m.key } }).catch(() => {});
 	} catch (err) {
 		console.error('[AI-AGENT:AUTO]', err);
 		await this.sendMessage(m.chat, { react: { text: '❌', key: m.key } }).catch(() => {});
 		await sendAgentReply((part) => m.reply(part), friendlyAgentError(err));
+	} finally {
+		releaseAgentSlot(m);
 	}
 
 	return true;
 };
 
-handler.help = ['ai (تفعيل/إيقاف/مسح)', 'ai <طلب>', 'ai ملف/مستند <طلب>', 'ذكي', 'وكيل', 'مساعد'];
+handler.help = ['ai (تفعيل/إيقاف/مسح)', 'ai <طلب>', 'ai ملف/مستند <طلب>', 'ai ملف/صورة/فيديو <طلب>', 'ai ذاكرني بـ...', 'ai ضيف أمر ... (للمالك)', 'ذكي', 'وكيل', 'مساعد'];
 handler.tags = ['ai', 'tools'];
 handler.command = new RegExp(`^(ai|agent|aiagent|ذكاء|ذكي|وكيل|مساعد)$`, 'i');
 

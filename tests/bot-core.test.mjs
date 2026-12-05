@@ -3410,4 +3410,263 @@ test('useSQLite persists identity-key, lid-mapping, device-list, sender-key-memo
 	}
 });
 
+test('lib/aiAgent.js sends real media, keeps permanent memory, writes bot files for the owner and gates private API calls', async () => {
+	const { runAiAgent, clearAiAgentMemory, AI_AGENT_TOOL_DECLARATIONS } = await import('../lib/aiAgent.js');
+	const { writeBotFile, requestWithSecret } = await import('../lib/aiOwnerTools.js');
+	const { flushAgentMemory, listForeverFacts, forgetForeverFact } = await import('../lib/aiPersist.js');
+	const { buildWhatsAppMediaContent, detectMediaKind, sanitizeMediaFileName } = await import('../lib/aiMediaSend.js');
 
+	const toolNames = AI_AGENT_TOOL_DECLARATIONS.map((t) => t.name);
+	for (const tool of ['send_media', 'api_request', 'write_bot_file']) {
+		assert.ok(toolNames.includes(tool), `tool ${tool} must be declared`);
+	}
+
+	// Media helpers: binary files are classified and packed as real WhatsApp payloads.
+	assert.equal(detectMediaKind('game.apk', 'application/vnd.android.package-archive'), 'document');
+	assert.equal(detectMediaKind('photo.webp', 'image/webp'), 'sticker');
+	assert.equal(detectMediaKind('clip.mp4', 'video/mp4'), 'video');
+	assert.equal(sanitizeMediaFileName('../../etc/passwd', 'bin'), 'passwd.bin');
+	const apk = Buffer.from('PK\u0003\u0004fake-apk-bytes');
+	const docPayload = buildWhatsAppMediaContent({ buffer: apk, kind: 'document', fileName: 'game.apk', mimetype: 'application/vnd.android.package-archive' }, 'نسخة اللعبة');
+	assert.equal(docPayload.document, apk);
+	assert.equal(docPayload.fileName, 'game.apk');
+	assert.equal(docPayload.caption, 'نسخة اللعبة');
+	assert.ok(buildWhatsAppMediaContent({ buffer: apk, kind: 'image', mimetype: 'image/png' }).image);
+	assert.ok(buildWhatsAppMediaContent({ buffer: apk, kind: 'audio', mimetype: 'audio/mpeg' }).audio);
+
+	const { sock } = createConnectedFakeSock();
+	const origFetch = global.fetch;
+	const origApiKey = process.env.GEMINI_API_KEY;
+	const userJid = '201998877665@s.whatsapp.net';
+	const ownerCtx = { conn: sock, isOwner: true, isROwner: true };
+	const providers = [{ name: 'mock', url: 'https://mock.example.test/v1/chat/completions', model: 'mock-model' }];
+	const tempPluginRel = 'plugins/ai-owner-test-temp.js';
+	const tempPluginAbs = path.join(process.cwd(), tempPluginRel);
+	const blockedPluginAbs = path.join(process.cwd(), 'plugins', 'ai-owner-test-blocked.js');
+
+	let queue = [];
+	const touched = [];
+	const mockFetch = async (url, _init = {}) => {
+		const href = String(url);
+		touched.push(href);
+		if (href.includes('mock.example.test/v1/chat/completions')) {
+			const next = queue.shift() || { final_answer: 'تم.' };
+			return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: JSON.stringify(next) } }] }), {
+				status: 200,
+				headers: { 'content-type': 'application/json' },
+			});
+		}
+		if (href.includes('files.example.test/game.apk')) {
+			return new Response(new Uint8Array(apk), {
+				status: 200,
+				headers: { 'content-type': 'application/vnd.android.package-archive', 'content-length': String(apk.length) },
+			});
+		}
+		if (href.includes('mock.example.test/private')) {
+			throw new Error('private API must not be called by the mock fetch during the gated test');
+		}
+		return new Response('not found', { status: 404 });
+	};
+
+	try {
+		delete process.env.GEMINI_API_KEY;
+		global.fetch = mockFetch;
+
+		// 1. send_media downloads a REAL binary and hands it to the chat layer.
+		queue = [
+			{ tool_calls: [{ name: 'send_media', args: { url: 'https://files.example.test/game.apk', caption: 'نسخة اللعبة' } }] },
+			{ final_answer: 'تم تجهيز الملف.' },
+		];
+		const mediaRes = await runAiAgent(
+			'هات لي ملف اللعبة',
+			{ chat: userJid, sender: userJid, isGroup: false },
+			ownerCtx,
+			{ fetchFn: mockFetch, providers, maxTurns: 3 }
+		);
+		assert.equal(mediaRes.media.length, 1);
+		assert.equal(mediaRes.media[0].fileName, 'game.apk');
+		assert.equal(mediaRes.media[0].kind, 'document');
+		assert.equal(mediaRes.media[0].caption, 'نسخة اللعبة');
+		assert.ok(mediaRes.media[0].buffer.equals(apk));
+
+		// 2. scope "forever" memory is written to disk and readable later.
+		queue = [
+			{ tool_calls: [{ name: 'agent_memory', args: { action: 'save', scope: 'forever', key: 'اسمي', value: 'إليناء' } }] },
+			{ final_answer: 'حفظت.' },
+		];
+		await runAiAgent('افتكر إن اسمي إليناء', { chat: userJid, sender: userJid }, ownerCtx, { fetchFn: mockFetch, providers, maxTurns: 3 });
+		flushAgentMemory();
+		const facts = listForeverFacts(userJid.split('@')[0]);
+		assert.ok(facts.some((f) => f.key === 'اسمي' && f.value === 'إليناء'));
+		assert.ok(fs.existsSync(path.join(process.cwd(), 'data', 'ai-agent-memory.json')));
+
+		// 3. Owner can create a real plugin file; non-owner is blocked.
+		queue = [
+			{
+				tool_calls: [
+					{
+						name: 'write_bot_file',
+						args: {
+							filePath: tempPluginRel,
+							content: "const handler = async (m) => m.reply('temp');\nhandler.command = /^aitemptest$/i;\nhandler.tags = ['tools'];\nhandler.help = ['aitemptest'];\nexport default handler;\n",
+						},
+					},
+				],
+			},
+			{ final_answer: 'تم.' },
+		];
+		const writeRes = await runAiAgent('ضيف أمر aitemptest', { chat: userJid, sender: userJid }, ownerCtx, { fetchFn: mockFetch, providers, maxTurns: 3 });
+		assert.ok(writeRes.actions.some((a) => a.type === 'bot_file' && a.ok));
+		assert.ok(fs.existsSync(tempPluginAbs));
+
+		// Unsafe paths never reach disk.
+		const unsafe = await writeBotFile({ filePath: '../../etc/passwd', content: 'x' });
+		assert.equal(unsafe.ok, false);
+		const cookiePath = await writeBotFile({ filePath: 'plugins/cookies.js', content: 'export default 1;' });
+		assert.equal(cookiePath.ok, false);
+
+		queue = [
+			{ tool_calls: [{ name: 'write_bot_file', args: { filePath: 'plugins/ai-owner-test-blocked.js', content: 'export default 1;' } }] },
+			{ final_answer: 'مش مسموح.' },
+		];
+		const blockedRun = await runAiAgent('ضيف أمر', { chat: '201110000000@s.whatsapp.net', sender: '201110000000@s.whatsapp.net' }, { conn: sock, isOwner: false }, { fetchFn: mockFetch, providers, maxTurns: 3 });
+		assert.ok(blockedRun.actions.some((a) => a.type === 'bot_file' && a.ok === false));
+		assert.ok(!fs.existsSync(blockedPluginAbs));
+
+		// 4. A non-owner cannot call private APIs through the agent.
+		queue = [
+			{ tool_calls: [{ name: 'api_request', args: { url: 'https://mock.example.test/private', secretEnvVar: 'AI_TEST_TOKEN' } }] },
+			{ final_answer: 'مش مسموح.' },
+		];
+		await runAiAgent('نادي الـ API', { chat: '201110000000@s.whatsapp.net', sender: '201110000000@s.whatsapp.net' }, { conn: sock, isOwner: false }, { fetchFn: mockFetch, providers, maxTurns: 3 });
+		assert.ok(!touched.some((u) => u.includes('/private')));
+
+		// 5. Owner API calls inject the secret server-side and never echo it.
+		process.env.AI_TEST_TOKEN = 'super-secret-token';
+		let sentAuth = '';
+		const apiRes = await requestWithSecret({
+			url: 'https://mock.example.test/private',
+			secretEnvVar: 'AI_TEST_TOKEN',
+			fetchFn: async (_url, init) => {
+				sentAuth = init.headers.Authorization;
+				return new Response(JSON.stringify({ ok: true, data: 'value' }), { status: 200, headers: { 'content-type': 'application/json' } });
+			},
+		});
+		assert.equal(sentAuth, 'Bearer super-secret-token');
+		assert.equal(apiRes.ok, true);
+		assert.ok(!JSON.stringify(apiRes).includes('super-secret-token'));
+		const missing = await requestWithSecret({ url: 'https://mock.example.test/private', secretEnvVar: 'AI_TEST_TOKEN_MISSING', fetchFn: mockFetch });
+		assert.equal(missing.ok, false);
+		assert.equal(missing.missingSecret, 'AI_TEST_TOKEN_MISSING');
+
+		// 6. Local/private URLs are refused even for the owner (SSRF guard).
+		const { fetchRemoteMedia } = await import('../lib/aiMediaSend.js');
+		await assert.rejects(() => fetchRemoteMedia('http://127.0.0.1:8080/secret.bin', { fetchFn: mockFetch }));
+		await assert.rejects(() => fetchRemoteMedia('http://169.254.169.254/latest/meta-data/', { fetchFn: mockFetch }));
+	} finally {
+		global.fetch = origFetch;
+		delete process.env.AI_TEST_TOKEN;
+		if (origApiKey === undefined) delete process.env.GEMINI_API_KEY;
+		else process.env.GEMINI_API_KEY = origApiKey;
+		forgetForeverFact(userJid.split('@')[0]);
+		flushAgentMemory();
+		try {
+			fs.rmSync(tempPluginAbs, { force: true });
+		} catch {}
+		try {
+			delete global.plugins?.['ai-owner-test-temp.js'];
+		} catch {}
+		clearAiAgentMemory();
+	}
+});
+
+
+
+test('AI agent: SSRF guards, safe code sandbox and persistent schedules', async () => {
+	const { isBlockedHost, safeFetch } = await import('../lib/webTools.js');
+	const { executeGeneratedCode } = await import('../lib/aiAgent.js');
+	const {
+		addSchedule,
+		listSchedules,
+		dueSchedules,
+		completeSchedule,
+		cancelSchedule,
+		parseWhen,
+		SCHEDULE_FILE,
+		resetSchedulerCache,
+	} = await import('../lib/aiScheduler.js');
+
+	// 1. Private / loopback / metadata / IPv4-mapped hosts are all refused.
+	assert.equal(isBlockedHost('example.com'), false);
+	assert.equal(isBlockedHost('api.github.com'), false);
+	for (const host of [
+		'127.0.0.1',
+		'10.1.2.3',
+		'172.20.0.1',
+		'192.168.1.1',
+		'169.254.169.254',
+		'100.64.0.1',
+		'0.0.0.0',
+		'224.0.0.1',
+		'::1',
+		'[::1]',
+		'::ffff:127.0.0.1',
+		'fd00::1',
+		'localhost',
+		'bot.local',
+		'router.internal',
+	]) {
+		assert.equal(isBlockedHost(host), true, `expected ${host} to be blocked`);
+	}
+
+	// 2. safeFetch never follows a redirect into the private network.
+	const redirectToLan = async () =>
+		new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:8080/admin' } });
+	await assert.rejects(() => safeFetch('https://example.com/start', { fetchFn: redirectToLan, checkDns: false }));
+	await assert.rejects(() => safeFetch('file:///etc/passwd', { fetchFn: redirectToLan, checkDns: false }));
+
+	const plainFetch = async () => new Response('hello', { status: 200 });
+	const fetched = await safeFetch('https://example.com/x', { fetchFn: plainFetch, checkDns: false });
+	assert.equal(await fetched.response.text(), 'hello');
+
+	// 3. Temporary code cannot escape the sandbox through constructors or process.
+	const fakeM = { chat: '1@s.whatsapp.net', sender: '1@s.whatsapp.net', reply: async () => {} };
+	const escapeAttempt = await executeGeneratedCode({
+		code: 'const F = this && this.constructor && this.constructor.constructor; return F ? F("return 1")() : "no";',
+		m: fakeM,
+		ctx: { isOwner: false },
+	});
+	assert.equal(escapeAttempt.ok, false);
+	const processAttempt = await executeGeneratedCode({ code: 'return process.env;', m: fakeM, ctx: { isOwner: false } });
+	assert.equal(processAttempt.ok, false);
+	const simple = await executeGeneratedCode({ code: 'return 2 + 2;', m: fakeM, ctx: { isOwner: false } });
+	assert.equal(simple.ok, true);
+	assert.equal(simple.result, '4');
+
+	// 4. Reminders persist on disk and are delivered once due.
+	fs.rmSync(SCHEDULE_FILE, { force: true });
+	resetSchedulerCache();
+	try {
+		assert.equal(parseWhen('2h') > Date.now(), true);
+		assert.equal(parseWhen('عبارة غير مفهومة'), null);
+
+		const first = addSchedule({ chat: 'c@s.whatsapp.net', sender: 'u@s.whatsapp.net', message: 'اشرب مية', when: '10m' });
+		assert.equal(first.ok, true);
+		assert.equal(listSchedules({ chat: 'c@s.whatsapp.net' }).length, 1);
+		assert.equal(dueSchedules().length, 0);
+
+		const soon = addSchedule({ chat: 'c@s.whatsapp.net', sender: 'u@s.whatsapp.net', message: 'دقة', when: '30s' });
+		assert.equal(soon.ok, true);
+		const due = dueSchedules(Date.now() + 120000);
+		assert.ok(due.some((task) => task.id === soon.task.id));
+		assert.equal(completeSchedule(soon.task.id, { ok: true }).ok, true);
+		assert.equal(listSchedules({ chat: 'c@s.whatsapp.net' }).length, 1);
+
+		assert.equal(addSchedule({ chat: 'c@s.whatsapp.net', sender: 'u@s.whatsapp.net', message: 'سريع', when: '5s' }).ok, false);
+		assert.equal(cancelSchedule(first.task.id, { chat: 'c@s.whatsapp.net', sender: 'u@s.whatsapp.net' }).ok, true);
+		assert.equal(listSchedules({ chat: 'c@s.whatsapp.net' }).length, 0);
+	} finally {
+		fs.rmSync(SCHEDULE_FILE, { force: true });
+		resetSchedulerCache();
+	}
+});

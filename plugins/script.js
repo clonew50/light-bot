@@ -14,7 +14,20 @@ const SKIP_DIRS = new Set([
   '.cache', 'artifacts', 'logs', '.github', '.freebuff', 'debug', 'dist', 'build', 'coverage'
 ])
 // أي ملف فيه جلسة/كوكيز/توكن/قاعدة بيانات لا يخرج من السيرفر أبداً
-const SKIP_FILE_RE = /(^\.env|^\.git$|^\.npmrc|creds\.json|cookie|token|secret|\.db$|\.db-|\.sqlite3?$|\.session$|\.zip$|\.log$|package-lock\.json$|bun\.lock$|yarn\.lock$|pnpm-lock\.yaml$)/i
+const SKIP_FILE_RE = /(^\.env|^\.git$|^\.npmrc|creds\.json|cookie|token|secret|panel-config|panel\.json|\.db$|\.db-|\.sqlite3?$|\.session$|\.zip$|\.log$|package-lock\.json$|bun\.lock$|yarn\.lock$|pnpm-lock\.yaml$)/i
+
+/**
+ * ملفات تخرج في الحزمة لكن بعد إخفاء البيانات الشخصية (أرقام المالك/الأدمن).
+ * الحزمة متاحة لأي مستخدم، فلا يجوز أن تحمل أرقام مالك البوت أو توكناته.
+ */
+const REDACTED_FILES = new Set(['config.js'])
+const PHONE_LITERAL_RE = /(['"])(\+?\d{10,16}(?::\d+)?(?:@s\.whatsapp\.net)?)(['"])/g
+
+function redactSensitiveLiterals(rel, buffer) {
+  if (!REDACTED_FILES.has(rel)) return buffer
+  const text = buffer.toString('utf8').replace(PHONE_LITERAL_RE, (_all, open, _value, close) => `${open}+201000000000${close}`)
+  return Buffer.from(text, 'utf8')
+}
 
 const lastRequest = new Map()
 
@@ -79,8 +92,9 @@ export function collectBotSourceFiles(rootDir = process.cwd()) {
         skipped++
         continue
       }
-      entries.push({ name: rel, data })
-      totalBytes += data.length
+      	  data = redactSensitiveLiterals(rel, data)
+	  entries.push({ name: rel, data })
+	  totalBytes += data.length
     }
   }
 

@@ -10,6 +10,10 @@ data/*.db-shm
 data/*.db
 data/*-cookies.txt
 data/bug-reports.json
+
+# AI agent permanent memory + automatic file backups (user data, never commit)
+data/ai-agent-memory.json
+data/ai-backups/
 system/bots-state.json
 cookies.txt
 
@@ -28,3 +32,4 @@ system/panel-config.json
 # OS / editor
 .DS_Store
 *.swp
+data/ai-schedules.json
