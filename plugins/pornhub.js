@@ -248,10 +248,12 @@ async function fetchPlaylistText(url, cookieHeader) {
     return String(response.data || '');
 }
 
-async function downloadSegment(url, cookieHeader, dir, name, runningTotal) {
+async function downloadSegment(url, cookieHeader, dir, name, runningTotal, byteRange) {
+    const headers = headersWithCookies(cookieHeader);
+    if (byteRange) headers.Range = `bytes=${byteRange.start}-${byteRange.start + byteRange.length - 1}`;
     const response = await axios.get(url, {
         responseType: 'stream',
-        headers: headersWithCookies(cookieHeader),
+        headers,
         timeout: 60000,
         maxRedirects: 5,
         maxContentLength: MAX_BYTES,
@@ -307,19 +309,40 @@ async function hlsToMp4(m3u8Url, cookieHeader) {
         const rewritten = [];
         let total = 0;
         let counter = 0;
+        // fMP4 playlists address pieces of one file with byte ranges; fetch those pieces
+        // with a Range header and turn them into ordinary whole local files.
+        let pendingRange = null;
+        let rangeCursor = 0;
         for (const line of lines) {
-            if (!line.trim()) { rewritten.push(line); continue; }
-            if (line.startsWith('#')) {
-                const mapMatch = line.match(/#EXT-X-MAP:URI="([^"]+)"/);
-                if (!mapMatch) { rewritten.push(line); continue; }
-                const remote = mapMatch[1];
-                const name = `init_${counter++}.${segmentExtension(remote, 'mp4')}`;
-                total = await downloadSegment(new URL(remote, playlistUrl).href, cookieHeader, workDir, name, total);
-                rewritten.push(line.replace(mapMatch[1], name));
+            const trimmed = line.trim();
+            if (!trimmed) { rewritten.push(line); continue; }
+
+            if (trimmed.startsWith('#EXT-X-BYTERANGE:')) {
+                const [lengthText, offsetText] = trimmed.slice('#EXT-X-BYTERANGE:'.length).split('@');
+                const length = Number(lengthText);
+                if (Number.isFinite(length) && length > 0) {
+                    const start = offsetText === undefined ? rangeCursor : Number(offsetText);
+                    pendingRange = { start: Number.isFinite(start) ? start : rangeCursor, length };
+                    rangeCursor = pendingRange.start + length;
+                }
                 continue;
             }
-            const name = `seg_${String(counter++).padStart(5, '0')}.${segmentExtension(line, 'ts')}`;
-            total = await downloadSegment(new URL(line.trim(), playlistUrl).href, cookieHeader, workDir, name, total);
+
+            if (trimmed.startsWith('#')) {
+                const mapMatch = trimmed.match(/#EXT-X-MAP:URI="([^"]+)"/);
+                if (!mapMatch) { rewritten.push(trimmed); continue; }
+                const remote = mapMatch[1];
+                const name = `init_${counter++}.${segmentExtension(remote, 'mp4')}`;
+                const mapRange = trimmed.match(/BYTERANGE="(\d+)(?:@(\d+))?"/);
+                const byteRange = mapRange ? { start: Number(mapRange[2] || 0), length: Number(mapRange[1]) } : null;
+                total = await downloadSegment(new URL(remote, playlistUrl).href, cookieHeader, workDir, name, total, byteRange);
+                rewritten.push(trimmed.replace(mapMatch[1], name).replace(/,?BYTERANGE="[^"]*"/, ''));
+                continue;
+            }
+
+            const name = `seg_${String(counter++).padStart(5, '0')}.${segmentExtension(trimmed, 'ts')}`;
+            total = await downloadSegment(new URL(trimmed, playlistUrl).href, cookieHeader, workDir, name, total, pendingRange);
+            pendingRange = null;
             rewritten.push(name);
         }
 
