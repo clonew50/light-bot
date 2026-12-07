@@ -33,3 +33,7 @@ system/panel-config.json
 .DS_Store
 *.swp
 data/ai-schedules.json
+
+# Panel media downloads: yt-dlp binary and the files it produces (runtime only)
+data/bin/
+data/tmp/

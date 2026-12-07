@@ -1314,6 +1314,7 @@ ${SHARED_HEAD_ASSETS}
       <button type="button" class="side-btn" data-sec="settings" onclick="showSection('settings', this)"><span>سلوك البوت</span><span class="side-count" id="navModeBadge">-</span></button>
       <button type="button" class="side-btn" data-sec="subbots" onclick="showSection('subbots', this)"><span>البوتات الفرعية</span><span class="side-count" id="navSubCount">0</span></button>
       <button type="button" class="side-btn" data-sec="send" onclick="showSection('send', this)"><span>استوديو الإرسال</span></button>
+      <button type="button" class="side-btn" data-sec="downloads" onclick="showSection('downloads', this)"><span>التحميلات</span><span class="side-count" id="navDlCount">0</span></button>
       <button type="button" class="side-btn" data-sec="bugs" onclick="showSection('bugs', this)"><span>بلاغات الأخطاء</span><span class="side-count" id="navBugCount">0</span></button>
       <button type="button" class="side-btn" data-sec="commands" onclick="showSection('commands', this)"><span>الأوامر والإحصائيات</span><span class="side-count" id="navCmdCount">0</span></button>
       <button type="button" class="side-btn" data-sec="security" onclick="showSection('security', this)"><span>الصيانة والسجل</span></button>
@@ -1344,6 +1345,7 @@ ${SHARED_HEAD_ASSETS}
       <button type="button" class="seg-btn" data-sec="settings" onclick="showSection('settings', this)">الإعدادات</button>
       <button type="button" class="seg-btn" data-sec="subbots" onclick="showSection('subbots', this)">الفرعية</button>
       <button type="button" class="seg-btn" data-sec="send" onclick="showSection('send', this)">إرسال</button>
+      <button type="button" class="seg-btn" data-sec="downloads" onclick="showSection('downloads', this)">تحميل</button>
       <button type="button" class="seg-btn" data-sec="bugs" onclick="showSection('bugs', this)">البلاغات</button>
       <button type="button" class="seg-btn" data-sec="commands" onclick="showSection('commands', this)">الأوامر</button>
       <button type="button" class="seg-btn" data-sec="security" onclick="showSection('security', this)">السجل</button>
@@ -1538,6 +1540,54 @@ ${SHARED_HEAD_ASSETS}
         </div>
       </section>
 
+      <!-- Section: Media Downloads -->
+      <section class="surface section-gap" data-section="downloads">
+        <div class="surface-head">
+          <div>
+            <h2 class="surface-title">تحميل الفيديو والأغاني</h2>
+            <p class="surface-sub">الصق رابط من يوتيوب، تيك توك، فيسبوك، انستجرام، تويتر، ساوند كلاود أو أي رابط وسائط مباشر — اختار الجودة والملف ينزل على جهازك</p>
+          </div>
+          <span class="meta-line" id="dlEngine">جاري الفحص...</span>
+        </div>
+
+        <div id="dlSetupBox" class="hidden" style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px">
+          <div class="switch-title">محرّك التحميل غير مثبّت على هذا الخادم</div>
+          <div class="switch-desc" style="margin-bottom:10px">تحتاج نسخة yt-dlp واحدة (ملف واحد داخل مجلد البوت) لتحميل الوسائط من المواقع. اضغط الزر وسيتم تثبيتها تلقائياً، ثم أعد المحاولة.</div>
+          <button type="button" class="btn sm primary" onclick="dlInstall()">تثبيت محرّك التحميل</button>
+          <span id="dlSetupMsg" class="muted" style="margin-inline-start:10px"></span>
+        </div>
+
+        <div class="form-row" style="margin-bottom:10px">
+          <div class="field" style="margin-bottom:0">
+            <input id="dlUrl" class="ltr mono" dir="ltr" placeholder="https://www.youtube.com/watch?v=..." onkeydown="if(event.key==='Enter'){event.preventDefault();dlProbe();}"/>
+          </div>
+          <button type="button" class="btn sm primary" onclick="dlProbe()" id="dlProbeBtn">فحص الرابط</button>
+        </div>
+        <p id="dlMsg" class="muted" style="margin-bottom:8px"></p>
+
+        <div id="dlResult" class="hidden" style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px;display:flex;gap:14px;flex-wrap:wrap">
+          <img id="dlThumb" alt="" style="width:180px;max-width:100%;border-radius:10px;object-fit:cover"/>
+          <div style="flex:1;min-width:220px">
+            <div id="dlTitle" style="font-weight:700;margin-bottom:6px"></div>
+            <div id="dlMeta" class="muted" style="font-size:12px;margin-bottom:10px"></div>
+            <div class="field" style="margin-bottom:10px">
+              <label for="dlChoice">الجودة والصيغة</label>
+              <select id="dlChoice"></select>
+            </div>
+            <button type="button" class="primary" onclick="dlStart()" id="dlStartBtn">⤓ ابدأ التحميل</button>
+            <span id="dlStartMsg" class="muted" style="margin-inline-start:10px"></span>
+          </div>
+        </div>
+
+        <div class="surface-head" style="margin-top:10px">
+          <div>
+            <h2 class="surface-title" style="font-size:15px">الملفات الجارية والجاهزة</h2>
+            <p class="surface-sub">روابط التحميل تنتهي بعد ساعة، والحد الأقصى لحجم الملف حسب إعدادات الخادم</p>
+          </div>
+        </div>
+        <div id="dlJobs"><div class="muted">لا توجد تحميلات بعد</div></div>
+      </section>
+
       <!-- Section: Bug Reports Inbox -->
       <section class="surface section-gap" data-section="bugs">
         <div class="surface-head">
@@ -1614,6 +1664,7 @@ const SEC_LABELS = {
   settings: 'سلوك البوت',
   subbots: 'البوتات الفرعية',
   send: 'استوديو الإرسال',
+  downloads: 'التحميلات',
   bugs: 'بلاغات الأخطاء',
   commands: 'الأوامر والإحصائيات',
   security: 'الصيانة والسجل'
@@ -1630,6 +1681,7 @@ function showSection(sec, triggerBtn){
     el.classList.toggle('hidden', !visible);
   });
   if(triggerBtn && sec !== 'all') window.scrollTo({ top: 0, behavior: 'smooth' });
+  if(sec === 'downloads') dlStatus();
 }
 
 async function api(path, opts){
@@ -1746,6 +1798,143 @@ async function sendMsg(){
     if(el) el.textContent = m;
     toast(m, r.ok ? 'ok' : 'err');
   }catch(e){ if(el) el.textContent='⚠ '+e.message; }
+}
+
+let dlInfo = null, dlPolling = false;
+
+function dlMsg(text, kind){
+  const el = $('dlMsg');
+  if(!el) return;
+  el.textContent = text || '';
+  el.style.color = kind === 'err' ? 'var(--err)' : (kind === 'ok' ? 'var(--acc)' : '');
+}
+
+async function dlStatus(){
+  let s;
+  try{ s = await api('/api/downloads'); }catch(e){ return; }
+  const eng = s.engine || {};
+  if($('dlEngine')) $('dlEngine').textContent = eng.installed
+    ? ('yt-dlp ' + (eng.version || ''))
+    : (eng.installing ? 'جاري تثبيت المحرّك...' : 'المحرّك غير مثبّت');
+  const box = $('dlSetupBox');
+  if(box) box.classList.toggle('hidden', !!eng.installed);
+  const jobs = s.jobs || [];
+  const active = jobs.filter(function(j){ return j.status === 'running' || j.status === 'queued'; }).length;
+  if($('navDlCount')) $('navDlCount').textContent = active;
+  renderDlJobs(jobs);
+  if(active) setTimeout(dlStatus, 2500);
+}
+
+async function dlInstall(){
+  const el = $('dlSetupMsg');
+  if(el) el.textContent = 'جاري تنزيل المحرّك من GitHub...';
+  try{
+    const r = await api('/api/downloads/setup', {method:'POST'});
+    if(r && r.ok === false) throw new Error(r.error || 'فشل التثبيت');
+    if(el) el.textContent = 'بدأ التثبيت، انتظر دقيقة تقريباً ثم اضغط فحص الرابط.';
+    setTimeout(dlStatus, 5000);
+  }catch(e){ if(el) el.textContent = '⚠ ' + e.message; }
+}
+
+async function dlProbe(){
+  const urlEl = $('dlUrl');
+  const url = (urlEl && urlEl.value || '').trim();
+  if(!url){ dlMsg('الصق رابط أولاً.', 'err'); return; }
+  const btn = $('dlProbeBtn'); if(btn) btn.disabled = true;
+  dlMsg('جاري قراءة بيانات الرابط...');
+  try{
+    const r = await api('/api/downloads/probe', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url})});
+    if(!r.ok){
+      dlMsg('⚠ ' + (r.error || 'فشل الفحص'), 'err');
+      if(r.code === 'YTDLP_MISSING'){ const b = $('dlSetupBox'); if(b) b.classList.remove('hidden'); }
+      const res = $('dlResult'); if(res) res.classList.add('hidden');
+      return;
+    }
+    dlInfo = r;
+    const res = $('dlResult'); if(res) res.classList.remove('hidden');
+    const thumb = $('dlThumb');
+    if(thumb){
+      if(r.thumbnail){ thumb.src = r.thumbnail; thumb.style.display = ''; }
+      else { thumb.removeAttribute('src'); thumb.style.display = 'none'; }
+    }
+    if($('dlTitle')) $('dlTitle').textContent = r.title || 'وسائط';
+    const meta = [];
+    if(r.site) meta.push(r.site);
+    if(r.duration) meta.push('⏱ ' + r.duration);
+    if(r.uploader) meta.push('👤 ' + r.uploader);
+    if(r.isLive) meta.push('بث مباشر');
+    if($('dlMeta')) $('dlMeta').textContent = meta.join(' • ');
+    const sel = $('dlChoice');
+    if(sel){
+      sel.innerHTML = '';
+      const gv = document.createElement('optgroup'); gv.label = 'فيديو';
+      (r.choices || []).forEach(function(c){ const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; gv.appendChild(o); });
+      sel.appendChild(gv);
+      const ga = document.createElement('optgroup'); ga.label = 'صوت فقط (M4A / MP3)';
+      (r.audioChoices || []).forEach(function(c){ const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; ga.appendChild(o); });
+      sel.appendChild(ga);
+    }
+    dlMsg('تم العثور على الوسائط. اختار الجودة واضغط ابدأ التحميل.', 'ok');
+  }catch(e){ dlMsg('⚠ ' + e.message, 'err'); }
+  finally{ if(btn) btn.disabled = false; }
+}
+
+async function dlStart(){
+  if(!dlInfo){ dlMsg('افحص الرابط أولاً.', 'err'); return; }
+  const sel = $('dlChoice');
+  const choiceId = sel && sel.value;
+  if(!choiceId){ dlMsg('اختار الجودة.', 'err'); return; }
+  const btn = $('dlStartBtn'); if(btn) btn.disabled = true;
+  try{
+    const r = await api('/api/downloads/start', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({url: dlInfo.url, choiceId: choiceId, title: dlInfo.title, thumbnail: dlInfo.thumbnail})});
+    if(!r.ok) throw new Error(r.error || 'فشل بدء التحميل');
+    if($('dlStartMsg')) $('dlStartMsg').textContent = 'أضيف للقائمة';
+    toast('بدأ التحميل', 'ok');
+    dlStatus();
+  }catch(e){ if($('dlStartMsg')) $('dlStartMsg').textContent = '⚠ ' + e.message; }
+  finally{ if(btn) btn.disabled = false; }
+}
+
+function dlStatText(job){
+  if(job.status === 'queued') return 'في الانتظار';
+  if(job.status === 'running') return 'جاري التحميل ' + (job.percent || 0) + '%';
+  if(job.status === 'done') return 'جاهز للتحميل';
+  if(job.status === 'cancelled') return 'ملغي';
+  return 'فشل';
+}
+
+function renderDlJobs(jobs){
+  const wrap = $('dlJobs');
+  if(!wrap) return;
+  if(!jobs.length){ wrap.innerHTML = '<div class="muted">لا توجد تحميلات بعد</div>'; return; }
+  wrap.innerHTML = jobs.map(function(job){
+    const pct = Math.max(0, Math.min(100, job.status === 'done' ? 100 : (job.percent || 0)));
+    const meta = [];
+    if(job.status === 'running'){ if(job.speed) meta.push(job.speed); if(job.eta) meta.push('ETA ' + job.eta); }
+    if(job.size) meta.push(job.sizeText || '');
+    if(job.error) meta.push(job.error);
+    const actions = [];
+    if(job.fileReady) actions.push('<a class="btn sm primary" href="/api/downloads/file?id=' + encodeURIComponent(job.id) + '">⤓ تحميل الملف</a>');
+    if(job.status === 'running' || job.status === 'queued') actions.push('<button type="button" class="btn sm danger" data-id="' + job.id + '" onclick="dlCancel(this.dataset.id)">إلغاء</button>');
+    else actions.push('<button type="button" class="btn sm ghost" data-id="' + job.id + '" onclick="dlRemove(this.dataset.id)">حذف</button>');
+    return '<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px">'
+      + '<div style="display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap">'
+      + '<div style="flex:1;min-width:180px"><div style="font-weight:600;font-size:13px">' + esc(job.title || job.url) + '</div>'
+      + '<div class="muted" style="font-size:11px;margin-top:3px">' + esc(dlStatText(job) + (meta.filter(Boolean).length ? ' • ' + meta.filter(Boolean).join(' • ') : '')) + '</div></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + actions.join('') + '</div></div>'
+      + '<div class="bar-track" style="margin-top:9px"><div class="bar-fill" style="transform:scaleX(' + (pct / 100) + ')"></div></div>'
+      + '</div>';
+  }).join('');
+}
+
+async function dlCancel(id){
+  await api('/api/downloads/cancel', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id: id})});
+  dlStatus();
+}
+async function dlRemove(id){
+  await api('/api/downloads/remove', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id: id})});
+  dlStatus();
 }
 
 async function checkUpdate(){
@@ -1939,6 +2128,7 @@ setInterval(refresh, 3000);
 setInterval(loadCommands, 15000);
 refresh();
 loadCommands();
+dlStatus();
 initAmbientCanvas();
 </script>
 </body>

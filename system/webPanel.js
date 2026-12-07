@@ -17,6 +17,16 @@ import {
 	INSTALL_RENDER_JS,
 } from './panelViews.js';
 import {
+	getDownloadsStatus,
+	probeMedia,
+	startDownloadJob,
+	cancelJob,
+	removeJob,
+	streamJobFile,
+	installYtDlp,
+	isInstallingYtDlp,
+} from '../lib/panelDownloads.js';
+import {
 	ensureSubBotStore,
 	saveSubBotStateToDisk,
 	loadSubBotStateFromDisk,
@@ -1151,6 +1161,60 @@ export async function handleWebRequest(req, res, client, options = {}) {
 		const page = parseInt(url.searchParams.get('page') || '1', 10) || 1;
 		const limit = hasLimit ? parseInt(url.searchParams.get('limit') || '24', 10) || 24 : 0;
 		return sendJson(res, 200, buildCommandsCatalog({ q, cat, page, limit }));
+	}
+
+	/* ============================== Downloads ============================== */
+	if (req.method === 'GET' && url.pathname === '/api/downloads') {
+		return sendJson(res, 200, getDownloadsStatus());
+	}
+
+	if (isGetOrHead && url.pathname === '/api/downloads/file') {
+		return streamJobFile(req, res, url.searchParams.get('id'));
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/probe') {
+		const { json } = await readBody(req);
+		try {
+			const info = await probeMedia(json?.url);
+			pushEvent('تم فحص رابط تحميل: ' + String(info.title).slice(0, 60));
+			return sendJson(res, 200, info);
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message, code: e.code || '' });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/start') {
+		const { json } = await readBody(req);
+		try {
+			const job = await startDownloadJob({
+				url: json?.url,
+				choiceId: json?.choiceId,
+				title: json?.title,
+				thumbnail: json?.thumbnail,
+			});
+			pushEvent('بدأ تحميل وسائط من اللوحة: ' + String(job.title || job.url).slice(0, 60));
+			return sendJson(res, 200, { ok: true, job });
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/cancel') {
+		const { json } = await readBody(req);
+		return sendJson(res, 200, { ok: true, ...cancelJob(json?.id) });
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/remove') {
+		const { json } = await readBody(req);
+		return sendJson(res, 200, { ok: true, ...removeJob(json?.id) });
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/setup') {
+		if (isInstallingYtDlp()) return sendJson(res, 200, { ok: true, installing: true });
+		installYtDlp()
+			.then((info) => pushEvent('تم تثبيت محرّك التحميل yt-dlp ' + (info.version || '')))
+			.catch((e) => pushEvent('فشل تثبيت محرّك التحميل: ' + e.message));
+		return sendJson(res, 200, { ok: true, installing: true });
 	}
 
 	if (req.method === 'POST' && url.pathname === '/api/maintenance') {
