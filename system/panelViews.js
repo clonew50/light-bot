@@ -9,6 +9,7 @@
  *   - INSTALL_RENDER_JS
  */
 import { PANEL_CSS } from './panelStyles.js';
+import { PANEL_MOTION_JS } from './panelMotion.js';
 
 function esc(s) {
 	return String(s == null ? '' : s)
@@ -218,7 +219,8 @@ function initAmbientCanvas(){
   window.addEventListener('resize', resize, { passive: true });
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
   const pts = [];
-  const count = Math.min(34, Math.max(16, Math.floor(window.innerWidth / 46)));
+  const lite = document.documentElement.classList.contains('lite-motion');
+  const count = lite ? 9 : Math.min(34, Math.max(16, Math.floor(window.innerWidth / 46)));
   for(let i = 0; i < count; i++){
     pts.push({
       x: Math.random() * w,
@@ -229,6 +231,7 @@ function initAmbientCanvas(){
     });
   }
   function tick(){
+    if(document.hidden){ requestAnimationFrame(tick); return; }
     ctx.clearRect(0, 0, w, h);
     const rgb = getAccentRgb();
     for(let i = 0; i < pts.length; i++){
@@ -311,6 +314,7 @@ export function renderPublicPortalHtml(err) {
 ${SHARED_HEAD_ASSETS}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <style>${PANEL_CSS}</style>
+${PANEL_MOTION_JS}
 </head>
 <body>
 <canvas id="ambientCanvas" aria-hidden="true"></canvas>
@@ -1178,6 +1182,7 @@ export function renderAdminLoginHtml(err) {
 <title>دخول الإدارة — Yono</title>
 ${SHARED_HEAD_ASSETS}
 <style>${PANEL_CSS}</style>
+${PANEL_MOTION_JS}
 </head>
 <body>
 <header class="topbar">
@@ -1298,6 +1303,7 @@ export function renderAdminPanelHtml(installRenderJs) {
 ${SHARED_HEAD_ASSETS}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <style>${PANEL_CSS}</style>
+${PANEL_MOTION_JS}
 </head>
 <body>
 <canvas id="ambientCanvas" aria-hidden="true"></canvas>
@@ -2149,6 +2155,7 @@ export function renderToolsPageHtml() {
 <title>أدوات يونو — بحث وتحميل وصناعة مستندات</title>
 ${SHARED_HEAD_ASSETS}
 <style>${PANEL_CSS}</style>
+${PANEL_MOTION_JS}
 </head>
 <body>
 <canvas id="ambientCanvas" aria-hidden="true"></canvas>
@@ -2173,12 +2180,21 @@ ${SHARED_HEAD_ASSETS}
 </header>
 
 <main class="container">
-  <section class="surface reveal" style="margin-top:18px">
-    <div class="surface-head">
-      <div>
-        <h1 class="surface-title">أدوات مجانية للجميع — بدون تسجيل وبدون مفاتيح</h1>
-        <p class="surface-sub">ابحث عن فيديو أو أغنية وحمّلها بأي جودة، ابحث عن صور، اقرأ مستند PDF/Word من رابط، أو أنشئ مستندك الخاص ونزّله فورًا.</p>
+  <section class="tool-hero reveal" aria-label="أدوات يونو المجانية">
+    <div>
+      <div class="tool-kicker"><span class="dot-live" aria-hidden="true"></span> مجاني للجميع · بدون تسجيل · بدون مفاتيح</div>
+      <h1 class="tool-hero-title">كل الأدوات اللي ممكن تحتاجها في مكان واحد</h1>
+      <p class="tool-hero-desc">ابحث وحمّل فيديوهات وأغاني بأي جودة، ابحث عن صور من عدة مواقع دفعة واحدة، اقرأ مستند PDF/Word/Excel من رابط، أو أنشئ مستندك الخاص ونزّله فورًا.</p>
+      <div class="tool-hero-actions">
+        <a class="btn primary" href="#video">ابدأ بالفيديو</a>
+        <a class="btn" href="#images">بحث الصور</a>
+        <a class="btn" href="#docs">المستندات</a>
       </div>
+    </div>
+    <div class="tool-hero-side">
+      <div class="tool-chip"><span>بحث وتحميل فيديو وأغاني بكل الجودات</span><b>01</b></div>
+      <div class="tool-chip"><span>صور من عدة مصادر في بحث واحد</span><b>02</b></div>
+      <div class="tool-chip"><span>PDF · Word · Excel · CSV — قراءة وإنشاء</span><b>03</b></div>
       <span class="meta-line" id="toolsEngine">جاري الفحص...</span>
     </div>
   </section>
@@ -2187,11 +2203,11 @@ ${SHARED_HEAD_ASSETS}
   <section class="surface section-gap" id="video">
     <div class="surface-head">
       <div>
-        <h2 class="surface-title">١) بحث وتحميل الفيديو والأغاني</h2>
+        <h2 class="surface-title"><span class="tool-step">١</span>بحث وتحميل الفيديو والأغاني</h2>
         <p class="surface-sub">ابحث بالاسم (يوتيوب، ساوند كلاود وغيرها) أو الصق رابط مباشر، اختار الجودة ثم نزّل الملف.</p>
       </div>
     </div>
-    <div class="form-row">
+    <div class="form-row tool-actions">
       <div class="field" style="margin-bottom:0">
         <input id="tvQuery" placeholder="اكتب اسم الفيديو أو الأغنية..." onkeydown="if(event.key==='Enter'){event.preventDefault();tvSearch();}"/>
       </div>
@@ -2202,7 +2218,7 @@ ${SHARED_HEAD_ASSETS}
 
     <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
       <div style="font-size:13.5px;font-weight:700;margin-bottom:8px">تحميل من رابط مباشر</div>
-      <div class="form-row">
+      <div class="form-row tool-actions">
         <div class="field" style="margin-bottom:0">
           <input id="tvUrl" class="ltr mono" dir="ltr" placeholder="https://www.youtube.com/watch?v=..."/>
         </div>
@@ -2236,11 +2252,11 @@ ${SHARED_HEAD_ASSETS}
   <section class="surface section-gap" id="images">
     <div class="surface-head">
       <div>
-        <h2 class="surface-title">٢) بحث الصور</h2>
+        <h2 class="surface-title"><span class="tool-step">٢</span>بحث الصور</h2>
         <p class="surface-sub">ابحث في عدة مواقع صور مجانية دفعة واحدة (بدون مفاتيح).</p>
       </div>
     </div>
-    <div class="form-row">
+    <div class="form-row tool-actions">
       <div class="field" style="margin-bottom:0">
         <input id="imQuery" placeholder="مثال: قطة كيوت، جبل، سيارة..." onkeydown="if(event.key==='Enter'){event.preventDefault();imSearch();}"/>
       </div>
@@ -2254,12 +2270,12 @@ ${SHARED_HEAD_ASSETS}
   <section class="surface section-gap" id="docs">
     <div class="surface-head">
       <div>
-        <h2 class="surface-title">٣) المستندات — اقرأ أو أنشئ</h2>
+        <h2 class="surface-title"><span class="tool-step">٣</span>المستندات — اقرأ أو أنشئ</h2>
         <p class="surface-sub">اقرأ نص PDF/Word/Excel/CSV من رابط، أو أنشئ مستندك الخاص من نص جاهز ونزّله مباشرة.</p>
       </div>
     </div>
 
-    <div class="form-row">
+    <div class="form-row tool-actions">
       <div class="field" style="margin-bottom:0">
         <input id="docUrl" class="ltr mono" dir="ltr" placeholder="https://example.com/report.pdf"/>
       </div>
@@ -2541,6 +2557,7 @@ export function renderNotFoundHtml() {
 <title>الصفحة غير موجودة — Yono</title>
 ${SHARED_HEAD_ASSETS}
 <style>${PANEL_CSS}</style>
+${PANEL_MOTION_JS}
 </head>
 <body>
 <header class="topbar">
@@ -2580,6 +2597,7 @@ export function renderMaintenanceHtml(msg) {
 <title>الموقع في وضع الصيانة — Yono</title>
 ${SHARED_HEAD_ASSETS}
 <style>${PANEL_CSS}</style>
+${PANEL_MOTION_JS}
 </head>
 <body>
 <header class="topbar">
