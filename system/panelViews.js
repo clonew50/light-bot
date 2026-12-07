@@ -10,7 +10,12 @@
  */
 import { PANEL_CSS } from './panelStyles.js';
 import { PANEL_MOTION_JS } from './panelMotion.js';
-import { listImageSources } from '../lib/publicTools.js';
+import { listImageSources, IMAGE_GEN_MODELS } from '../lib/publicTools.js';
+
+/* Image-generation engines offered on /tools (same list the API validates). */
+const IMAGE_GEN_MODEL_OPTIONS = IMAGE_GEN_MODELS
+	.map((model) => `            <option value="${model.id}">${model.label}</option>`)
+	.join('\n');
 
 /* Source filter chips shown on /tools (generated from the image-search registry). */
 const IMAGE_SOURCE_CHIPS_HTML = listImageSources()
@@ -755,6 +760,7 @@ ${PANEL_MOTION_JS}
     </div>
     <div class="log-box" id="log"></div>
   </section>
+
 </main>
 
 <div class="toast-wrap" id="toasts" aria-live="polite"></div>
@@ -2179,6 +2185,7 @@ ${PANEL_MOTION_JS}
       <a href="#video">فيديو</a>
       <a href="#images">صور</a>
       <a href="#docs">مستندات</a>
+      <a href="#gen">توليد صور</a>
     </nav>
     <div class="top-cta">
       <a class="btn sm ghost" href="/admin">لوحة الإدارة</a>
@@ -2290,7 +2297,12 @@ ${PANEL_MOTION_JS}
           <option value="24">24</option>
         </select>
       </label>
-      <span class="safe-badge" title="البحث الآمن مفعّل دائمًا في أدوات الزوار">🛡 بحث آمن: مفعّل</span>
+      <label class="safe-toggle" title="تشغيل/إيقاف فلترة الصور غير اللائقة">
+        <input type="checkbox" id="imSafe" checked onchange="imSafeChanged()"/>
+        <span class="safe-toggle-ui" aria-hidden="true"></span>
+        <span>بحث آمن</span>
+      </label>
+      <span class="safe-warn hidden" id="imSafeWarn">⚠ الفلتر متوقف — النتائج قد تحتوي محتوى غير لائق</span>
       <span class="hint" id="imSrcCount" style="margin:0">المصادر: كل المصادر</span>
     </div>
     <div class="ctl-row" style="align-items:flex-start">
@@ -2350,6 +2362,46 @@ ${IMAGE_SOURCE_CHIPS_HTML}
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
         <button type="button" class="primary" id="docMakeBtn" onclick="docMake()">⤓ أنشئ ونزّل المستند</button>
         <span id="docMakeMsg" class="muted"></span>
+      </div>
+    </div>
+  </section>
+  <!-- Image generation -->
+  <section class="surface section-gap" id="gen">
+    <div class="surface-head">
+      <div>
+        <h2 class="surface-title"><span class="tool-step">٤</span>توليد الصور بالذكاء الاصطناعي</h2>
+        <p class="surface-sub">اكتب وصف الصورة بالعربي أو الإنجليزي، اختار المقاس والمحرّك، والصورة تظهر هنا وتنزّل على جهازك — من غير أي مفاتيح.</p>
+      </div>
+      <span class="meta-line">مجاني · بدون تسجيل</span>
+    </div>
+    <div class="field">
+      <label for="genPrompt">وصف الصورة</label>
+      <textarea id="genPrompt" rows="3" placeholder="مثال: قطة صغيرة تجلس على نافذة خشبية وقت الغروب، إضاءة دافئة، تفاصيل عالية"></textarea>
+    </div>
+    <div class="ctl-row">
+      <label class="ctl"><span class="ctl-label">المقاس</span>
+        <select id="genAspect">
+          <option value="1:1" selected>مربع 1:1</option>
+          <option value="16:9">عريض 16:9</option>
+          <option value="9:16">طولي 9:16</option>
+          <option value="4:3">4:3</option>
+          <option value="3:4">3:4</option>
+        </select>
+      </label>
+      <label class="ctl"><span class="ctl-label">المحرّك</span>
+        <select id="genModel">
+${IMAGE_GEN_MODEL_OPTIONS}
+        </select>
+      </label>
+      <button type="button" class="btn primary" id="genBtn" onclick="genImage()">🎨 ولّد الصورة</button>
+    </div>
+    <div id="genSkeleton" class="gen-skeleton hidden" aria-hidden="true"></div>
+    <p id="genMsg" class="muted" style="margin:10px 0 0"></p>
+    <div id="genResult" class="hidden" style="margin-top:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+      <img id="genImg" alt="الصورة المولّدة" style="max-width:420px;width:100%;border-radius:12px;border:1px solid var(--line)"/>
+      <div style="flex:1;min-width:200px">
+        <div id="genProvider" class="hint"></div>
+        <a id="genDownload" class="btn sm primary" download style="margin-top:10px">⤓ نزّل الصورة</a>
       </div>
     </div>
   </section>
@@ -2548,7 +2600,9 @@ async function imSearch(){
   const sources = imSelectedSources();
   setMsg('imMsg', 'جاري البحث' + (sources.length ? ' في ' + sources.length + ' مصدر...' : ' في عدة مواقع...'));
   try{
-    const r = await tApi('/api/tools/image-search', { q: q, count: count, sources: sources });
+    const safeEl = $('imSafe');
+    const safeSearch = safeEl ? safeEl.checked : true;
+    const r = await tApi('/api/tools/image-search', { q: q, count: count, sources: sources, safeSearch: safeSearch });
     if(!r.ok){ setMsg('imMsg', '⚠ ' + (r.error || 'فشل البحث'), true); return; }
     if(!r.images.length){ setMsg('imMsg', 'مافيش صور، جرّب كلمة تانية.', true); $('imResults').innerHTML=''; return; }
     setMsg('imMsg', r.count + ' صورة من ' + (r.sources || []).length + ' مصدر' + (r.images.length < count ? ' (المتاح أقل من المطلوب)' : ''));
@@ -2560,6 +2614,54 @@ async function imSearch(){
   finally{ btn.disabled = false; }
 }
 
+function imSafeChanged(){
+  const el = $('imSafe');
+  const warn = $('imSafeWarn');
+  if(!el) return;
+  if(warn) warn.classList.toggle('hidden', el.checked);
+  try{ localStorage.setItem('yono_safe_search', el.checked ? '1' : '0'); }catch(e){}
+}
+async function genImage(){
+  const prompt = ($('genPrompt').value || '').trim();
+  if(prompt.length < 3){ setMsg('genMsg', 'اكتب وصفاً أطول للصورة أولاً.', true); return; }
+  const btn = $('genBtn');
+  btn.disabled = true;
+  $('genResult').classList.add('hidden');
+  $('genSkeleton').classList.remove('hidden');
+  setMsg('genMsg', 'جاري توليد الصورة... قد ياخد من 10 إلى 40 ثانية.');
+  try{
+    const aspectSel = $('genAspect');
+    const modelSel = $('genModel');
+    const res = await fetch('/api/tools/image-gen', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: prompt,
+        aspect: aspectSel ? aspectSel.value : '1:1',
+        model: modelSel ? modelSel.value : 'auto',
+      }),
+    });
+    const type = res.headers.get('content-type') || '';
+    if(type.indexOf('image/') !== 0){
+      const data = await res.json().catch(function(){ return {}; });
+      setMsg('genMsg', '⚠ ' + (data.error || 'فشل توليد الصورة'), true);
+      return;
+    }
+    const blob = await res.blob();
+    if(window.__genUrl) URL.revokeObjectURL(window.__genUrl);
+    window.__genUrl = URL.createObjectURL(blob);
+    $('genImg').src = window.__genUrl;
+    const ext = blob.type.indexOf('jpeg') >= 0 ? 'jpg' : blob.type.indexOf('webp') >= 0 ? 'webp' : 'png';
+    const dl = $('genDownload');
+    dl.href = window.__genUrl;
+    dl.download = 'ai-image-' + Date.now() + '.' + ext;
+    const provider = decodeURIComponent(res.headers.get('x-image-provider') || '');
+    $('genProvider').textContent = provider ? ('المحرّك: ' + provider) : '';
+    $('genResult').classList.remove('hidden');
+    setMsg('genMsg', 'تم توليد الصورة ✓');
+  }catch(e){ setMsg('genMsg', '⚠ ' + e.message, true); }
+  finally{ btn.disabled = false; $('genSkeleton').classList.add('hidden'); }
+}
 async function docRead(){
   const url = ($('docUrl').value || '').trim();
   if(!url){ setMsg('docReadMsg', 'الصق رابط المستند.', true); return; }
@@ -2610,6 +2712,12 @@ async function docMake(){
 ${AMBIENT_EFFECTS_JS}
 tvStatus();
 initAmbientCanvas();
+try {
+  if(localStorage.getItem('yono_safe_search') === '0' && document.getElementById('imSafe')){
+    document.getElementById('imSafe').checked = false;
+    imSafeChanged();
+  }
+} catch(e) {}
 </script>
 </body>
 </html>`;

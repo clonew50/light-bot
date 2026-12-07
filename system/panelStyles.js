@@ -956,6 +956,27 @@ export const PANEL_CSS = `
     color:var(--acc);background:var(--acc-soft);border:1px solid var(--acc-border);
     border-radius:999px;padding:4px 11px;white-space:nowrap;
   }
+  /* Safe-search switch + generator skeleton */
+  .safe-toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--txt);user-select:none}
+  .safe-toggle input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+  .safe-toggle-ui{
+    position:relative;width:38px;height:20px;border-radius:999px;flex-shrink:0;
+    background:var(--line-strong);border:1px solid var(--line-strong);
+    transition:background-color .22s var(--ease),border-color .22s var(--ease);
+  }
+  .safe-toggle-ui::after{
+    content:'';position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;
+    background:#fff;transition:transform .24s var(--ease);
+  }
+  .safe-toggle input:checked + .safe-toggle-ui{background:var(--acc);border-color:var(--acc)}
+  .safe-toggle input:checked + .safe-toggle-ui::after{transform:translateX(-18px)}
+  .safe-toggle input:focus-visible + .safe-toggle-ui{outline:2px solid var(--acc);outline-offset:2px}
+  .safe-warn{font-size:11.5px;color:var(--err);font-weight:600}
+  .gen-skeleton{
+    height:220px;margin-top:12px;border-radius:12px;border:1px solid var(--line);
+    background:linear-gradient(100deg,var(--surface-2) 22%,#26324a 42%,var(--surface-2) 62%);
+    background-size:220% 100%;animation:skelPan 1.5s linear infinite;
+  }
   @media(max-width:600px){
     .ctl-row{gap:10px;padding:10px}
   }

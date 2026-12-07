@@ -27,13 +27,7 @@ import {
 	installYtDlp,
 	isInstallingYtDlp,
 } from '../lib/panelDownloads.js';
-import {
-	rateLimit,
-	searchVideos,
-	searchImagesPublic,
-	readDocumentFromUrl,
-	makePublicDocument,
-} from '../lib/publicTools.js';
+import { rateLimit, searchVideos, searchImagesPublic, readDocumentFromUrl, makePublicDocument, generateImagePublic } from '../lib/publicTools.js';
 import {
 	ensureSubBotStore,
 	saveSubBotStateToDisk,
@@ -312,6 +306,7 @@ function secureCookieFlag(req) {
 }
 
 /* rate limiting (login) */
+let activeImageGen = 0;
 const attempts = new Map();
 const MAX_ATTEMPTS = 8;
 function pruneAttempts() {
@@ -1186,12 +1181,38 @@ export async function handleWebRequest(req, res, client, options = {}) {
 			return sendJson(res, 200, await searchImagesPublic(json?.q || json?.query, {
 				count: json?.count,
 				sources: Array.isArray(json?.sources) ? json.sources : [],
-				// Anonymous visitors always get filtered results.
-				safeSearch: true,
+				safeSearch: json?.safeSearch !== false,
 			}));
 		} catch (e) {
 			return sendJson(res, 200, { ok: false, error: e.message });
 		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/tools/image-gen') {
+		if (limited('image-gen', 6, 10 * 60 * 1000)) return;
+		if (activeImageGen >= 2) {
+			return sendJson(res, 200, { ok: false, error: 'المولّد مشغول دلوقتي، جرّب بعد شوية.' });
+		}
+		const { json } = await readBody(req);
+		activeImageGen += 1;
+		try {
+			const shot = await generateImagePublic(json?.prompt, { aspect: json?.aspect, model: json?.model });
+			const ext = shot.mimetype === 'image/jpeg' ? 'jpg' : shot.mimetype === 'image/webp' ? 'webp' : 'png';
+			const name = `ai-image-${Date.now()}.${ext}`;
+			res.writeHead(200, {
+				'Content-Type': shot.mimetype,
+				'Content-Length': shot.buffer.length,
+				'Cache-Control': 'no-store',
+				'X-Image-Provider': encodeURIComponent(shot.provider),
+				'Content-Disposition': `inline; filename="${name}"`,
+			});
+			res.end(shot.buffer);
+		} catch (e) {
+			sendJson(res, 200, { ok: false, error: e.message });
+		} finally {
+			activeImageGen = Math.max(0, activeImageGen - 1);
+		}
+		return;
 	}
 
 	if (req.method === 'POST' && url.pathname === '/api/tools/read-document') {
