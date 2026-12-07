@@ -1571,6 +1571,7 @@ ${PANEL_MOTION_JS}
           </div>
           <button type="button" class="btn sm primary" onclick="dlProbe()" id="dlProbeBtn">فحص الرابط</button>
         </div>
+        <p class="hint" style="margin:0 0 10px">يدعم يوتيوب · تيك توك · فيسبوك · إنستجرام · تويتر/X · ساوند كلاود · وأي رابط وسائط مباشر. لو موقع رفض الطلب من عنوان الخادم (يوتيوب خصوصاً)، ضع ملف كوكيز Netscape في <span class="mono">data/yt-cookies.txt</span> أو اضبط <span class="mono">PANEL_YTDLP_COOKIES</span> وسيعمل التحميل.</p>
         <p id="dlMsg" class="muted" style="margin-bottom:8px"></p>
 
         <div id="dlResult" class="hidden" style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px;display:flex;gap:14px;flex-wrap:wrap">
@@ -2213,6 +2214,7 @@ ${PANEL_MOTION_JS}
       </div>
       <button type="button" class="btn primary" id="tvSearchBtn" onclick="tvSearch()">بحث</button>
     </div>
+    <p class="hint" style="margin:10px 0 0">يدعم يوتيوب · تيك توك · فيسبوك · إنستجرام · تويتر/X · ساوند كلاود · وأي رابط وسائط مباشر. لو موقع رفض الطلب من عنوان الخادم، ضع ملف كوكيز Netscape في <span class="mono">data/yt-cookies.txt</span>.</p>
     <p id="tvMsg" class="muted" style="margin:10px 0 0"></p>
     <div id="tvResults" class="tool-grid" style="margin-top:12px"></div>
 

@@ -118,7 +118,7 @@ PANEL_YTDLP_COOKIES=/path/to/cookies.txt npm start
 | `AUTO_UPDATE` | `1` | تفعيل/تعطيل التحديث التلقائي |
 | `AUTO_UPDATE_INTERVAL_MIN` | `60` | فاصل التحديث التلقائي (دقيقة) |
 | `GH_OWNER` / `GH_REPO` / `GH_BRANCH` | `clonew50` / `light-bot` / `main` | مصدر التحديث |
-| `PANEL_YTDLP_COOKIES` | — | ملف كوكيز Netscape للمواقع اللي بتطلب تسجيل دخول |
+| `PANEL_YTDLP_COOKIES` | — | ملف كوكيز Netscape للمواقع اللي بتطلب تسجيل دخول (يوتيوب مثلاً). البديل الأسهل: حطّ الملف في `data/yt-cookies.txt` وهو يُستخدم تلقائياً |
 | `TRUST_PROXY` | — | `1` لو اللوحة ورا بروكسي، عشان حدود الاستخدام تعتمد على `X-Forwarded-For` |
 | `PANEL_DOWNLOAD_CONCURRENCY` | `1` | عدد التحميلات المتزامنة (1–4) |
 | `PANEL_DOWNLOAD_FRAGMENTS` | `4` | أجزاء التحميل المتوازية لروابط HLS/DASH |
