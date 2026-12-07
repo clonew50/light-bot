@@ -323,6 +323,7 @@ ${SHARED_HEAD_ASSETS}
     </a>
     <nav class="topnav" aria-label="التنقل الرئيسي">
       <a href="#pair">ربط رقمك</a>
+      <a href="/tools">الأدوات</a>
       <a href="#commands">قائمة الأوامر</a>
       <a href="#report-error">بلاغ خطأ</a>
     </nav>
@@ -348,6 +349,7 @@ ${SHARED_HEAD_ASSETS}
       <div class="hero-actions-row">
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <a class="btn primary" href="#pair">ابدأ ربط رقمك</a>
+          <a class="btn" href="/tools">جرّب الأدوات المجانية</a>
           <a class="btn" href="#commands">تصفّح الأوامر</a>
         </div>
         <div class="theme-bar" role="group" aria-label="اختيار سمة الألوان">
@@ -2138,6 +2140,398 @@ initAmbientCanvas();
 /* =====================================================================
  * 404 — same shell, header and typography as every other panel page
  * ===================================================================== */
+export function renderToolsPageHtml() {
+	return `<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="emerald">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>أدوات يونو — بحث وتحميل وصناعة مستندات</title>
+${SHARED_HEAD_ASSETS}
+<style>${PANEL_CSS}</style>
+</head>
+<body>
+<canvas id="ambientCanvas" aria-hidden="true"></canvas>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="/">
+      <span class="wordmark-icon">Y</span>
+      <span>أدوات يونو</span>
+    </a>
+    <nav class="topnav" aria-label="التنقل">
+      <a href="/">البوابة</a>
+      <a href="/tools">الأدوات</a>
+      <a href="#video">فيديو</a>
+      <a href="#images">صور</a>
+      <a href="#docs">مستندات</a>
+    </nav>
+    <div class="top-cta">
+      <a class="btn sm ghost" href="/admin">لوحة الإدارة</a>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <section class="surface reveal" style="margin-top:18px">
+    <div class="surface-head">
+      <div>
+        <h1 class="surface-title">أدوات مجانية للجميع — بدون تسجيل وبدون مفاتيح</h1>
+        <p class="surface-sub">ابحث عن فيديو أو أغنية وحمّلها بأي جودة، ابحث عن صور، اقرأ مستند PDF/Word من رابط، أو أنشئ مستندك الخاص ونزّله فورًا.</p>
+      </div>
+      <span class="meta-line" id="toolsEngine">جاري الفحص...</span>
+    </div>
+  </section>
+
+  <!-- Videos -->
+  <section class="surface section-gap" id="video">
+    <div class="surface-head">
+      <div>
+        <h2 class="surface-title">١) بحث وتحميل الفيديو والأغاني</h2>
+        <p class="surface-sub">ابحث بالاسم (يوتيوب، ساوند كلاود وغيرها) أو الصق رابط مباشر، اختار الجودة ثم نزّل الملف.</p>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="field" style="margin-bottom:0">
+        <input id="tvQuery" placeholder="اكتب اسم الفيديو أو الأغنية..." onkeydown="if(event.key==='Enter'){event.preventDefault();tvSearch();}"/>
+      </div>
+      <button type="button" class="btn primary" id="tvSearchBtn" onclick="tvSearch()">بحث</button>
+    </div>
+    <p id="tvMsg" class="muted" style="margin:10px 0 0"></p>
+    <div id="tvResults" class="tool-grid" style="margin-top:12px"></div>
+
+    <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+      <div style="font-size:13.5px;font-weight:700;margin-bottom:8px">تحميل من رابط مباشر</div>
+      <div class="form-row">
+        <div class="field" style="margin-bottom:0">
+          <input id="tvUrl" class="ltr mono" dir="ltr" placeholder="https://www.youtube.com/watch?v=..."/>
+        </div>
+        <button type="button" class="btn" id="tvProbeBtn" onclick="tvProbe()">فحص الرابط</button>
+      </div>
+    </div>
+
+    <div id="tvPick" class="hidden" style="margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:14px">
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <img id="tvThumb" alt="" style="width:150px;max-width:100%;border-radius:10px;object-fit:cover"/>
+        <div style="flex:1;min-width:220px">
+          <div id="tvTitle" style="font-weight:700;margin-bottom:6px"></div>
+          <div id="tvMeta" class="muted" style="font-size:12px;margin-bottom:10px"></div>
+          <div class="field" style="margin-bottom:10px">
+            <label for="tvChoice">الجودة / الصيغة</label>
+            <select id="tvChoice"></select>
+          </div>
+          <button type="button" class="primary" id="tvStartBtn" onclick="tvStart()">⤓ ابدأ التحميل</button>
+          <span id="tvStartMsg" class="muted" style="margin-inline-start:10px"></span>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:16px">
+      <div style="font-size:13.5px;font-weight:700;margin-bottom:8px">تحميلاتك</div>
+      <div id="tvJobs"><div class="muted">لا توجد تحميلات بعد</div></div>
+    </div>
+  </section>
+
+  <!-- Images -->
+  <section class="surface section-gap" id="images">
+    <div class="surface-head">
+      <div>
+        <h2 class="surface-title">٢) بحث الصور</h2>
+        <p class="surface-sub">ابحث في عدة مواقع صور مجانية دفعة واحدة (بدون مفاتيح).</p>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="field" style="margin-bottom:0">
+        <input id="imQuery" placeholder="مثال: قطة كيوت، جبل، سيارة..." onkeydown="if(event.key==='Enter'){event.preventDefault();imSearch();}"/>
+      </div>
+      <button type="button" class="btn primary" id="imBtn" onclick="imSearch()">بحث صور</button>
+    </div>
+    <p id="imMsg" class="muted" style="margin:10px 0 0"></p>
+    <div id="imResults" class="img-grid" style="margin-top:12px"></div>
+  </section>
+
+  <!-- Documents -->
+  <section class="surface section-gap" id="docs">
+    <div class="surface-head">
+      <div>
+        <h2 class="surface-title">٣) المستندات — اقرأ أو أنشئ</h2>
+        <p class="surface-sub">اقرأ نص PDF/Word/Excel/CSV من رابط، أو أنشئ مستندك الخاص من نص جاهز ونزّله مباشرة.</p>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="field" style="margin-bottom:0">
+        <input id="docUrl" class="ltr mono" dir="ltr" placeholder="https://example.com/report.pdf"/>
+      </div>
+      <button type="button" class="btn" id="docReadBtn" onclick="docRead()">اقرأ المستند</button>
+    </div>
+    <p id="docReadMsg" class="muted" style="margin:10px 0 0"></p>
+    <pre id="docText" class="hidden" style="white-space:pre-wrap;text-align:right;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;line-height:1.9"></pre>
+
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--line)">
+      <div style="font-size:13.5px;font-weight:700;margin-bottom:8px">أنشئ مستندك</div>
+      <div class="form-row">
+        <div class="field" style="margin-bottom:0">
+          <label for="docTitle">العنوان</label>
+          <input id="docTitle" placeholder="تقرير المبيعات"/>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label for="docFormat">الصيغة</label>
+          <select id="docFormat">
+            <option value="docx">Word (DOCX) — أفضل للعربي</option>
+            <option value="pdf">PDF</option>
+            <option value="txt">نص TXT</option>
+            <option value="md">Markdown</option>
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+            <option value="html">HTML</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="docBody">المحتوى</label>
+        <textarea id="docBody" rows="7" placeholder="# عنوان&#10;اكتب المحتوى هنا..."></textarea>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="primary" id="docMakeBtn" onclick="docMake()">⤓ أنشئ ونزّل المستند</button>
+        <span id="docMakeMsg" class="muted"></span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast-wrap" id="toasts" aria-live="polite"></div>
+
+<style>
+.tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tool-card{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;gap:10px;align-items:flex-start;background:var(--card,rgba(255,255,255,.02))}
+.tool-card img{width:120px;height:68px;object-fit:cover;border-radius:8px;background:#000;flex:0 0 auto}
+.tool-card .tc-body{flex:1;min-width:0}
+.tool-card .tc-title{font-size:12.5px;font-weight:700;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tool-card .tc-meta{font-size:11px;color:var(--mut);margin:3px 0 7px}
+.img-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.img-grid a{display:block;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.img-grid img{width:100%;height:130px;object-fit:cover;display:block}
+</style>
+
+<script>
+const $ = (id) => document.getElementById(id);
+function toast(msg, kind){
+  const wrap = $('toasts'); if(!wrap) return;
+  const el = document.createElement('div');
+  el.className = 'toast ' + (kind || 'ok');
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+function esc(s){
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+async function tApi(path, body){
+  const res = await fetch(path, body === undefined ? undefined : {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, ...data };
+}
+function setMsg(id, text, isErr){
+  const el = $(id); if(!el) return;
+  el.textContent = text || '';
+  el.style.color = isErr ? 'var(--err)' : '';
+}
+
+let pick = null;
+
+async function tvSearch(){
+  const q = ($('tvQuery').value || '').trim();
+  if(!q){ setMsg('tvMsg', 'اكتب اسم الفيديو أولاً.', true); return; }
+  const btn = $('tvSearchBtn'); btn.disabled = true;
+  setMsg('tvMsg', 'جاري البحث...');
+  try{
+    const r = await tApi('/api/tools/video-search', { q: q });
+    if(!r.ok){ setMsg('tvMsg', '⚠ ' + (r.error || 'فشل البحث'), true); $('tvResults').innerHTML = ''; return; }
+    if(!r.items.length){ setMsg('tvMsg', 'مافيش نتائج، جرّب كلمات تانية.', true); $('tvResults').innerHTML = ''; return; }
+    setMsg('tvMsg', r.count + ' نتيجة — اضغط تحميل على اللي يعجبك.');
+    $('tvResults').innerHTML = r.items.map(function(item, i){
+      return '<div class="tool-card">'
+        + (item.thumbnail ? '<img src="' + esc(item.thumbnail) + '" alt="" loading="lazy" referrerpolicy="no-referrer"/>' : '')
+        + '<div class="tc-body"><div class="tc-title">' + esc(item.title) + '</div>'
+        + '<div class="tc-meta">' + esc([item.duration, item.channel].filter(Boolean).join(' • ') || 'بدون معلومات') + '</div>'
+        + '<button type="button" class="btn sm primary" data-i="' + i + '" onclick="tvPick(this.dataset.i)">⤓ تحميل</button></div></div>';
+    }).join('');
+    window.__tvItems = r.items;
+  }catch(e){ setMsg('tvMsg', '⚠ ' + e.message, true); }
+  finally{ btn.disabled = false; }
+}
+
+async function tvPick(index){
+  const item = (window.__tvItems || [])[Number(index)];
+  if(!item || !item.url){ toast('الرابط غير متاح لهذا العنصر', 'err'); return; }
+  $('tvUrl').value = item.url;
+  await tvProbe(item.url, item.title);
+}
+
+async function tvProbe(url, title){
+  const target = url || ($('tvUrl').value || '').trim();
+  if(!target){ toast('الصق رابط أولاً', 'err'); return; }
+  const btn = $('tvProbeBtn'); if(btn) btn.disabled = true;
+  setMsg('tvMsg', 'جاري قراءة بيانات الرابط...');
+  try{
+    const r = await tApi('/api/tools/download/probe', { url: target });
+    if(!r.ok){ setMsg('tvMsg', '⚠ ' + (r.error || 'فشل الفحص'), true); $('tvPick').classList.add('hidden'); return; }
+    pick = r;
+    $('tvPick').classList.remove('hidden');
+    if($('tvThumb')){ if(r.thumbnail){ $('tvThumb').src = r.thumbnail; $('tvThumb').style.display=''; } else { $('tvThumb').removeAttribute('src'); $('tvThumb').style.display='none'; } }
+    $('tvTitle').textContent = title || r.title || 'وسائط';
+    $('tvMeta').textContent = [r.site, r.duration, r.uploader].filter(Boolean).join(' • ');
+    const sel = $('tvChoice'); sel.innerHTML = '';
+    const vg = document.createElement('optgroup'); vg.label = 'فيديو';
+    (r.choices || []).forEach(function(c){ const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; vg.appendChild(o); });
+    sel.appendChild(vg);
+    const ag = document.createElement('optgroup'); ag.label = 'صوت فقط';
+    (r.audioChoices || []).forEach(function(c){ const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; ag.appendChild(o); });
+    sel.appendChild(ag);
+    setMsg('tvMsg', 'اختار الجودة واضغط ابدأ التحميل.', false);
+    document.getElementById('tvPick').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }catch(e){ setMsg('tvMsg', '⚠ ' + e.message, true); }
+  finally{ if(btn) btn.disabled = false; }
+}
+
+async function tvStart(){
+  if(!pick){ toast('افحص الرابط أولاً', 'err'); return; }
+  const choiceId = $('tvChoice').value;
+  const btn = $('tvStartBtn'); btn.disabled = true;
+  try{
+    const r = await tApi('/api/tools/download/start', { url: pick.url, choiceId: choiceId, title: $('tvTitle').textContent, thumbnail: pick.thumbnail });
+    if(!r.ok) throw new Error(r.error || 'فشل بدء التحميل');
+    setMsg('tvStartMsg', 'بدأ التحميل');
+    toast('بدأ التحميل');
+    tvStatus();
+  }catch(e){ setMsg('tvStartMsg', '⚠ ' + e.message, true); }
+  finally{ btn.disabled = false; }
+}
+
+function jobLabel(job){
+  if(job.status === 'queued') return 'في الانتظار';
+  if(job.status === 'running') return 'جاري التحميل ' + (job.percent || 0) + '%';
+  if(job.status === 'done') return 'جاهز';
+  if(job.status === 'cancelled') return 'ملغي';
+  return 'فشل';
+}
+function renderJobs(jobs){
+  const wrap = $('tvJobs');
+  if(!wrap) return;
+  if(!jobs.length){ wrap.innerHTML = '<div class="muted">لا توجد تحميلات بعد</div>'; return; }
+  wrap.innerHTML = jobs.map(function(job){
+    const pct = Math.max(0, Math.min(100, job.status === 'done' ? 100 : (job.percent || 0)));
+    const meta = [jobLabel(job)];
+    if(job.status === 'running'){ if(job.speed) meta.push(job.speed); if(job.eta) meta.push('ETA ' + job.eta); }
+    if(job.sizeText) meta.push(job.sizeText);
+    if(job.error) meta.push(job.error);
+    const actions = [];
+    if(job.fileReady) actions.push('<a class="btn sm primary" href="/api/tools/download/file?id=' + encodeURIComponent(job.id) + '">⤓ تحميل الملف</a>');
+    if(job.status === 'running' || job.status === 'queued') actions.push('<button type="button" class="btn sm danger" data-id="' + job.id + '" onclick="tvCancel(this.dataset.id)">إلغاء</button>');
+    return '<div style="border:1px solid var(--line);border-radius:12px;padding:11px;margin-bottom:9px">'
+      + '<div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;align-items:flex-start">'
+      + '<div style="flex:1;min-width:170px"><div style="font-weight:600;font-size:12.5px">' + esc(job.title || job.url) + '</div>'
+      + '<div class="muted" style="font-size:11px;margin-top:3px">' + esc(meta.filter(Boolean).join(' • ')) + '</div></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + actions.join('') + '</div></div>'
+      + '<div class="bar-track" style="margin-top:8px"><div class="bar-fill" style="transform:scaleX(' + (pct / 100) + ')"></div></div>'
+      + '</div>';
+  }).join('');
+}
+
+async function tvCancel(id){
+  await tApi('/api/tools/download/cancel', { id: id });
+  tvStatus();
+}
+
+async function tvStatus(){
+  try{
+    const res = await fetch('/api/tools/download/status');
+    const s = await res.json();
+    renderJobs(s.jobs || []);
+    const engine = s.engine || {};
+    if($('toolsEngine')) $('toolsEngine').textContent = engine.installed ? ('محرّك التحميل ' + (engine.version || '')) : 'محرّك التحميل غير مثبّت على الخادم';
+    if((s.jobs || []).some(function(j){ return j.status === 'running' || j.status === 'queued'; })) setTimeout(tvStatus, 2500);
+  }catch(e){}
+}
+
+async function imSearch(){
+  const q = ($('imQuery').value || '').trim();
+  if(!q){ setMsg('imMsg', 'اكتب كلمة البحث.', true); return; }
+  const btn = $('imBtn'); btn.disabled = true;
+  setMsg('imMsg', 'جاري البحث في عدة مواقع...');
+  try{
+    const r = await tApi('/api/tools/image-search', { q: q });
+    if(!r.ok){ setMsg('imMsg', '⚠ ' + (r.error || 'فشل البحث'), true); return; }
+    if(!r.images.length){ setMsg('imMsg', 'مافيش صور، جرّب كلمة تانية.', true); $('imResults').innerHTML=''; return; }
+    setMsg('imMsg', r.count + ' صورة من ' + (r.sources || []).length + ' مصدر');
+    $('imResults').innerHTML = r.images.map(function(img){
+      return '<a href="' + esc(img.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(img.title || img.source) + '">'
+        + '<img src="' + esc(img.thumbnail || img.url) + '" alt="' + esc(img.title || '') + '" loading="lazy" referrerpolicy="no-referrer"/></a>';
+    }).join('');
+  }catch(e){ setMsg('imMsg', '⚠ ' + e.message, true); }
+  finally{ btn.disabled = false; }
+}
+
+async function docRead(){
+  const url = ($('docUrl').value || '').trim();
+  if(!url){ setMsg('docReadMsg', 'الصق رابط المستند.', true); return; }
+  const btn = $('docReadBtn'); btn.disabled = true;
+  setMsg('docReadMsg', 'جاري تنزيل المستند وقراءة نصه...');
+  try{
+    const r = await tApi('/api/tools/read-document', { url: url });
+    if(!r.ok){ setMsg('docReadMsg', '⚠ ' + (r.error || 'فشل'), true); $('docText').classList.add('hidden'); return; }
+    setMsg('docReadMsg', r.format.toUpperCase() + ' • ' + r.chars + ' حرف' + (r.truncated ? ' (مقتطع)' : ''));
+    $('docText').textContent = r.text;
+    $('docText').classList.remove('hidden');
+  }catch(e){ setMsg('docReadMsg', '⚠ ' + e.message, true); }
+  finally{ btn.disabled = false; }
+}
+
+async function docMake(){
+  const title = ($('docTitle').value || '').trim();
+  const body = ($('docBody').value || '').trim();
+  const format = $('docFormat').value;
+  if(body.length < 2){ setMsg('docMakeMsg', 'اكتب محتوى المستند أولاً.', true); return; }
+  const btn = $('docMakeBtn'); btn.disabled = true;
+  setMsg('docMakeMsg', 'جاري إنشاء الملف...');
+  try{
+    const res = await fetch('/api/tools/document', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title, content: body, format: format }),
+    });
+    if(!res.ok){
+      const err = await res.json().catch(function(){ return {}; });
+      throw new Error(err.error || ('HTTP ' + res.status));
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = /filename[*]=UTF-8''([^;]+)/i.exec(disposition);
+    const name = match ? decodeURIComponent(match[1]) : ('document.' + format);
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = href; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(href); }, 4000);
+    setMsg('docMakeMsg', 'تم إنشاء ' + name);
+    toast('تم إنشاء الملف');
+  }catch(e){ setMsg('docMakeMsg', '⚠ ' + e.message, true); }
+  finally{ btn.disabled = false; }
+}
+
+${AMBIENT_EFFECTS_JS}
+tvStatus();
+initAmbientCanvas();
+</script>
+</body>
+</html>`;
+}
+
 export function renderNotFoundHtml() {
 	return `<!DOCTYPE html>
 <html lang="ar" dir="rtl" data-theme="emerald">

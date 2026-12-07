@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkUpdate, applyUpdate } from './autoUpdate.mjs';
 import {
 	renderPublicPortalHtml,
+	renderToolsPageHtml,
 	renderAdminPanelHtml,
 	renderAdminLoginHtml,
 	renderMaintenanceHtml,
@@ -26,6 +27,13 @@ import {
 	installYtDlp,
 	isInstallingYtDlp,
 } from '../lib/panelDownloads.js';
+import {
+	rateLimit,
+	searchVideos,
+	searchImagesPublic,
+	readDocumentFromUrl,
+	makePublicDocument,
+} from '../lib/publicTools.js';
 import {
 	ensureSubBotStore,
 	saveSubBotStateToDisk,
@@ -291,6 +299,12 @@ function clientIp(req) {
 	const xff = String(req.headers['x-forwarded-for'] || '');
 	const first = xff.split(',')[0].trim();
 	return first || req.socket.remoteAddress || 'x';
+}
+/** X-Forwarded-For is only trusted when the deployment says it sits behind a proxy. */
+function publicClientIp(req) {
+	const trust = String(process.env.TRUST_PROXY || '').toLowerCase();
+	if (trust === '1' || trust === 'true' || trust === 'yes') return clientIp(req);
+	return req.socket?.remoteAddress || 'x';
 }
 function secureCookieFlag(req) {
 	const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
@@ -1137,6 +1151,115 @@ export async function handleWebRequest(req, res, client, options = {}) {
 			return sendJson(res, 400, { ok: false, error: 'إجراء غير مسموح' });
 		}
 		return sendJson(res, 404, { ok: false, error: 'المسار غير موجود' });
+	}
+
+	/* ============================== Public tools ============================== */
+	// Open to every visitor (rate limited per IP), never exposes bot state.
+	if (isGetOrHead && url.pathname === '/tools') {
+		return sendHtml(res, 200, renderToolsPageHtml(INSTALL_RENDER_JS), isHead);
+	}
+
+	const toolIp = publicClientIp(req);
+	const toolOwner = `pub:${toolIp}`;
+	const PUBLIC_MAX_BYTES = 250 * 1024 * 1024;
+	const limited = (scope, limit, windowMs) => {
+		const hit = rateLimit(`${scope}:${toolIp}`, limit, windowMs);
+		if (hit.ok) return false;
+		sendJson(res, 429, { ok: false, error: `محاولات كثيرة — استنى ${hit.retryAfterSec} ثانية وجرّب تاني.` });
+		return true;
+	};
+
+	if (req.method === 'POST' && url.pathname === '/api/tools/video-search') {
+		if (limited('video-search', 20, 10 * 60 * 1000)) return;
+		const { json } = await readBody(req);
+		try {
+			return sendJson(res, 200, await searchVideos(json?.q || json?.query, { limit: json?.limit }));
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message, code: e.code || '' });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/tools/image-search') {
+		if (limited('image-search', 20, 10 * 60 * 1000)) return;
+		const { json } = await readBody(req);
+		try {
+			return sendJson(res, 200, await searchImagesPublic(json?.q || json?.query, {
+				count: json?.count,
+				safeSearch: json?.safeSearch !== false,
+			}));
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/tools/read-document') {
+		if (limited('read-document', 12, 10 * 60 * 1000)) return;
+		const { json } = await readBody(req);
+		try {
+			return sendJson(res, 200, await readDocumentFromUrl(json?.url));
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/tools/document') {
+		if (limited('make-document', 20, 10 * 60 * 1000)) return;
+		const { json } = await readBody(req);
+		try {
+			const doc = await makePublicDocument(json || {});
+			res.writeHead(200, {
+				'Content-Type': doc.mimetype,
+				'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(doc.fileName)}`,
+				'Content-Length': String(doc.bytes),
+				'Cache-Control': 'no-store',
+				'X-Content-Type-Options': 'nosniff',
+			});
+			return res.end(doc.buffer);
+		} catch (e) {
+			return sendJson(res, 400, { ok: false, error: e.message });
+		}
+	}
+
+	if (isGetOrHead && url.pathname === '/api/tools/download/status') {
+		return sendJson(res, 200, getDownloadsStatus(toolOwner));
+	}
+
+	if (isGetOrHead && url.pathname === '/api/tools/download/file') {
+		return streamJobFile(req, res, url.searchParams.get('id'), toolOwner);
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/tools/download/probe') {
+		if (limited('tools-probe', 25, 10 * 60 * 1000)) return;
+		const { json } = await readBody(req);
+		try {
+			return sendJson(res, 200, await probeMedia(json?.url));
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message, code: e.code || '' });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/tools/download/start') {
+		if (limited('tools-start', 12, 60 * 60 * 1000)) return;
+		const { json } = await readBody(req);
+		try {
+			const job = await startDownloadJob({
+				url: json?.url,
+				choiceId: json?.choiceId,
+				title: json?.title,
+				thumbnail: json?.thumbnail,
+				owner: toolOwner,
+				maxBytes: PUBLIC_MAX_BYTES,
+			});
+			pushEvent('تحميل من زائر عبر أدوات الموقع: ' + String(job.title || job.url).slice(0, 60));
+			return sendJson(res, 200, { ok: true, job });
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/tools/download/cancel') {
+		const { json } = await readBody(req);
+		return sendJson(res, 200, { ok: true, ...cancelJob(json?.id, toolOwner) });
 	}
 
 	// Everything below requires admin authentication
