@@ -71,7 +71,7 @@ function buildSourcesSelectButton(p, sampleQuery = 'طبيعة') {
 						},
 						{
 							header: 'TABLE',
-							title: 'جدول المصادر الـ 14 الكامل',
+							title: `جدول المصادر الـ ${Object.keys(IMAGE_SOURCES).length} الكامل`,
 							description: 'كل المواقع مع الاختصارات العربية والإنجليزية',
 							id: `${p}صور جدول`,
 						},
@@ -95,7 +95,7 @@ async function sendSourcesRichTable(conn, jid, usedPrefix, quoted) {
 				.setTitle(`🖼️ صـانـع أوامـر الـبـحـث عـن الـصـور (${Object.keys(IMAGE_SOURCES).length} موقعاً بدون مفاتيح)`)
 				.addText(
 					'╭───┈「 🛠️ صـانـع أوامـر الـبـحـث (Search Recipes) 」┈───╮\n' +
-					'⌑ مرحباً بك في صانع أوامر البحث عن الصور عبر 14 موقعاً عالمياً!\n' +
+					`⌑ مرحباً بك في صانع أوامر البحث عن الصور عبر ${Object.keys(IMAGE_SOURCES).length} موقعاً عالمياً!\n` +
 					'⌑ اختر قالباً جاهزاً من الجدول أدناه لتنفيذه مباشرة أو نسخه بضغطة زر:\n' +
 					'╰───────────────────────────╯'
 				)
@@ -225,6 +225,7 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
 			query: parsed.query,
 			source: parsed.source,
 			count: parsed.count,
+			safeSearch: parsed.safeSearch,
 		});
 
 		if (!res.images.length) {
@@ -365,8 +366,10 @@ const handler = async (m, { conn, text, usedPrefix, command }) => {
 handler.help = [
 	'صور <كلمة البحث>',
 	'صور <المصدر> <العدد> <كلمة البحث>',
-	'صور جدول (عرض جدول الـ 14 موقعاً)',
+	'صور جدول (عرض جدول كل المواقع)',
 	'img [-s source] [-n count] <query>',
+	'صور -nsfw <كلمة البحث> (إلغاء البحث الأمن)',
+	'صور --sf off <كلمة البحث> (بديل لإلغاء البحث الأمن)',
 ];
 handler.tags = ['search', 'internet'];
 handler.command = /^(img|image|images|imgsearch|pic|pics|صور|صورة|صوره|بحث_صور|هات_صور)$/i;

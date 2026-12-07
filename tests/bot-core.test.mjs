@@ -2248,7 +2248,7 @@ test('plugins/س.js sets active sticker via ".س <any non-numeric text>" or ".س
 	}
 });
 
-test('lib/imageSearch.js and plugins/img-search.js support 14 sources, auto diversification, custom counts, and binary validation', async () => {
+test('lib/imageSearch.js and plugins/img-search.js support 18 sources, safe-search toggle, auto diversification, custom counts, and binary validation', async () => {
 	const {
 		IMAGE_SOURCES,
 		parseImageSearchInput,
@@ -2257,18 +2257,24 @@ test('lib/imageSearch.js and plugins/img-search.js support 14 sources, auto dive
 	const { default: imgSearchPlugin } = await import('../plugins/img-search.js');
 
 	// Verify broad catalog of keyless sources
-	assert.ok(Object.keys(IMAGE_SOURCES).length >= 14);
-	for (const id of ['bing', 'ddg', 'pinterest', 'yandex', 'wallhaven', 'openverse', 'wikimedia', 'wikipedia', 'flickr', 'nasa', 'artic', 'cleveland', 'safebooru', 'konachan']) {
+	assert.ok(Object.keys(IMAGE_SOURCES).length >= 18);
+	for (const id of ['bing', 'ddg', 'pinterest', 'yandex', 'wallhaven', 'openverse', 'wikimedia', 'wikipedia', 'flickr', 'nasa', 'artic', 'cleveland', 'safebooru', 'konachan', 'artstation', 'smk', 'yandere', 'e621']) {
 		assert.ok(IMAGE_SOURCES[id], `Missing expected image source: ${id}`);
 	}
 
 	// Flexible Arabic & English query/source/count parsing
-	assert.deepEqual(parseImageSearchInput('قطط'), { source: 'auto', count: 3, query: 'قطط', showSources: false });
-	assert.deepEqual(parseImageSearchInput('٥ سيارات'), { source: 'auto', count: 5, query: 'سيارات', showSources: false });
-	assert.deepEqual(parseImageSearchInput('بنترست خلفيات سوداء 6'), { source: 'pinterest', count: 6, query: 'خلفيات سوداء', showSources: false });
-	assert.deepEqual(parseImageSearchInput('-s wallhaven -n 8 neon city'), { source: 'wallhaven', count: 8, query: 'neon city', showSources: false });
-	assert.deepEqual(parseImageSearchInput('bing:4 golden sunset'), { source: 'bing', count: 4, query: 'golden sunset', showSources: false });
+	assert.deepEqual(parseImageSearchInput('قطط'), { source: 'auto', count: 3, query: 'قطط', showSources: false, safeSearch: true });
+	assert.deepEqual(parseImageSearchInput('٥ سيارات'), { source: 'auto', count: 5, query: 'سيارات', showSources: false, safeSearch: true });
+	assert.deepEqual(parseImageSearchInput('بنترست خلفيات سوداء 6'), { source: 'pinterest', count: 6, query: 'خلفيات سوداء', showSources: false, safeSearch: true });
+	assert.deepEqual(parseImageSearchInput('-s wallhaven -n 8 neon city'), { source: 'wallhaven', count: 8, query: 'neon city', showSources: false, safeSearch: true });
+	assert.deepEqual(parseImageSearchInput('bing:4 golden sunset'), { source: 'bing', count: 4, query: 'golden sunset', showSources: false, safeSearch: true });
 	assert.equal(parseImageSearchInput('المصادر').showSources, true);
+
+	// Safe-search toggle: -nsfw / --sf off / بدون فلتر disable the filter, -sf on restores it
+	assert.deepEqual(parseImageSearchInput('-nsfw 4 سيارات'), { source: 'auto', count: 4, query: 'سيارات', showSources: false, safeSearch: false });
+	assert.deepEqual(parseImageSearchInput('cats --sf off'), { source: 'auto', count: 3, query: 'cats', showSources: false, safeSearch: false });
+	assert.deepEqual(parseImageSearchInput('قطط بدون فلتر'), { source: 'auto', count: 3, query: 'قطط', showSources: false, safeSearch: false });
+	assert.deepEqual(parseImageSearchInput('cats -sf on'), { source: 'auto', count: 3, query: 'cats', showSources: false, safeSearch: true });
 
 	// Real PNG buffer (> 1500 bytes) for validating binary image filter
 	const validPng = await sharp({
@@ -2344,7 +2350,8 @@ test('lib/imageSearch.js and plugins/img-search.js support 14 sources, auto dive
 	);
 	const helpInteractive = relayed[relayed.length - 1]?.message?.interactiveMessage;
 	const helpMsg = helpInteractive?.body?.text || '';
-	assert.ok(helpMsg.includes('14 موقع'));
+	assert.ok(helpMsg.includes(`${Object.keys(IMAGE_SOURCES).length} موقع`));
+	assert.ok(helpMsg.includes('إلغـاء الـبـحـث الأمـن'));
 	assert.ok(helpMsg.includes('pinterest'));
 	assert.ok(helpMsg.includes('wallhaven'));
 	const helpBtns = helpInteractive?.nativeFlowMessage?.buttons || [];
