@@ -920,6 +920,45 @@ export const PANEL_CSS = `
     color:var(--acc);font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:600;
     vertical-align:middle;transform:translateY(-1px);
   }
+  /* Control rows (count, sources, safe badge) on /tools */
+  .ctl-row{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px;
+    padding:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);
+  }
+  .ctl{display:inline-flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .ctl-label{font-size:12px;color:var(--mut);font-weight:600;white-space:nowrap}
+  .ctl select{
+    min-height:36px;padding:6px 10px;border-radius:8px;font-size:12.5px;
+    background:var(--surface);border:1px solid var(--line-strong);color:var(--txt);
+  }
+  .src-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .src-chip{
+    display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none;
+    border:1px solid var(--line-strong);border-radius:999px;padding:5px 11px;
+    font-size:12px;color:var(--mut);background:var(--surface);
+    transition:border-color .18s var(--ease),color .18s var(--ease),background-color .18s var(--ease),transform .18s var(--ease);
+  }
+  .src-chip:hover{border-color:var(--acc-border);color:var(--txt);transform:translateY(-1px)}
+  .src-chip input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+  .src-chip:has(input:checked){border-color:var(--acc-border);background:var(--acc-soft);color:var(--txt)}
+  .src-chip:has(input:checked)::before{content:'✓';color:var(--acc);font-weight:700}
+  .src-chip:has(input:disabled){opacity:.45;cursor:not-allowed}
+  .src-chip:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+  .src-clear{
+    display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:inherit;
+    border:1px dashed var(--line-strong);border-radius:999px;padding:5px 12px;
+    font-size:12px;color:var(--mut);background:transparent;
+    transition:border-color .18s var(--ease),color .18s var(--ease);
+  }
+  .src-clear:hover{border-color:var(--acc-border);color:var(--txt)}
+  .safe-badge{
+    display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;
+    color:var(--acc);background:var(--acc-soft);border:1px solid var(--acc-border);
+    border-radius:999px;padding:4px 11px;white-space:nowrap;
+  }
+  @media(max-width:600px){
+    .ctl-row{gap:10px;padding:10px}
+  }
   .tool-actions{grid-template-columns:1fr auto;align-items:center}
   .tool-actions .btn{white-space:nowrap;padding-inline:26px;min-width:118px}
   @media(max-width:600px){

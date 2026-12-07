@@ -10,6 +10,12 @@
  */
 import { PANEL_CSS } from './panelStyles.js';
 import { PANEL_MOTION_JS } from './panelMotion.js';
+import { listImageSources } from '../lib/publicTools.js';
+
+/* Source filter chips shown on /tools (generated from the image-search registry). */
+const IMAGE_SOURCE_CHIPS_HTML = listImageSources()
+	.map((src) => `            <label class="src-chip"><input type="checkbox" value="${src.id}" onchange="imSyncSources()"/><span>${src.label}</span></label>`)
+	.join('\n');
 
 function esc(s) {
 	return String(s == null ? '' : s)
@@ -2216,6 +2222,16 @@ ${PANEL_MOTION_JS}
     </div>
     <p class="hint" style="margin:10px 0 0">يدعم يوتيوب · تيك توك · فيسبوك · إنستجرام · تويتر/X · ساوند كلاود · وأي رابط وسائط مباشر. لو موقع رفض الطلب من عنوان الخادم، ضع ملف كوكيز Netscape في <span class="mono">data/yt-cookies.txt</span>.</p>
     <p id="tvMsg" class="muted" style="margin:10px 0 0"></p>
+    <div class="ctl-row">
+      <label class="ctl"><span class="ctl-label">عدد النتائج</span>
+        <select id="tvLimit">
+          <option value="5">5 نتائج</option>
+          <option value="8" selected>8 نتائج</option>
+          <option value="12">12 نتيجة</option>
+        </select>
+      </label>
+      <span class="hint" style="margin:0">النتائج مرتبة حسب صلة البحث — اضغط «تحميل» لاختيار الجودة.</span>
+    </div>
     <div id="tvResults" class="tool-grid" style="margin-top:12px"></div>
 
     <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
@@ -2265,6 +2281,27 @@ ${PANEL_MOTION_JS}
       <button type="button" class="btn primary" id="imBtn" onclick="imSearch()">بحث صور</button>
     </div>
     <p id="imMsg" class="muted" style="margin:10px 0 0"></p>
+    <div class="ctl-row">
+      <label class="ctl"><span class="ctl-label">عدد الصور</span>
+        <select id="imCount">
+          <option value="6">6</option>
+          <option value="12" selected>12</option>
+          <option value="18">18</option>
+          <option value="24">24</option>
+        </select>
+      </label>
+      <span class="safe-badge" title="البحث الآمن مفعّل دائمًا في أدوات الزوار">🛡 بحث آمن: مفعّل</span>
+      <span class="hint" id="imSrcCount" style="margin:0">المصادر: كل المصادر</span>
+    </div>
+    <div class="ctl-row" style="align-items:flex-start">
+      <div class="ctl" style="flex:1;min-width:0">
+        <span class="ctl-label">اختر مصادر محددة (حتى 6) أو اسيبها كلها</span>
+        <div class="src-list" id="imSources">
+          <button type="button" class="src-clear" id="imSrcClear" onclick="imClearSources()">كل المصادر</button>
+${IMAGE_SOURCE_CHIPS_HTML}
+        </div>
+      </div>
+    </div>
     <div id="imResults" class="img-grid" style="margin-top:12px"></div>
   </section>
 
@@ -2368,7 +2405,9 @@ async function tvSearch(){
   const btn = $('tvSearchBtn'); btn.disabled = true;
   setMsg('tvMsg', 'جاري البحث...');
   try{
-    const r = await tApi('/api/tools/video-search', { q: q });
+    const limitSel = $('tvLimit');
+    const limit = limitSel ? Number(limitSel.value) || 8 : 8;
+    const r = await tApi('/api/tools/video-search', { q: q, limit: limit });
     if(!r.ok){ setMsg('tvMsg', '⚠ ' + (r.error || 'فشل البحث'), true); $('tvResults').innerHTML = ''; return; }
     if(!r.items.length){ setMsg('tvMsg', 'مافيش نتائج، جرّب كلمات تانية.', true); $('tvResults').innerHTML = ''; return; }
     setMsg('tvMsg', r.count + ' نتيجة — اضغط تحميل على اللي يعجبك.');
@@ -2477,16 +2516,42 @@ async function tvStatus(){
   }catch(e){}
 }
 
+function imSelectedSources(){
+  const box = $('imSources');
+  if(!box) return [];
+  return Array.prototype.slice.call(box.querySelectorAll('input[type=checkbox]:checked')).map(function(el){ return el.value; }).slice(0, 6);
+}
+function imClearSources(){
+  const box = $('imSources');
+  if(box){
+    box.querySelectorAll('input[type=checkbox]').forEach(function(el){ el.checked = false; el.disabled = false; });
+  }
+  imSyncSources();
+}
+function imSyncSources(){
+  const picked = imSelectedSources();
+  const label = $('imSrcCount');
+  if(label) label.textContent = 'المصادر: ' + (picked.length ? picked.length + ' مختارة' : 'كل المصادر');
+  const box = $('imSources');
+  if(box){
+    box.querySelectorAll('input[type=checkbox]').forEach(function(el){
+      el.disabled = !el.checked && picked.length >= 6;
+    });
+  }
+}
 async function imSearch(){
   const q = ($('imQuery').value || '').trim();
   if(!q){ setMsg('imMsg', 'اكتب كلمة البحث.', true); return; }
   const btn = $('imBtn'); btn.disabled = true;
-  setMsg('imMsg', 'جاري البحث في عدة مواقع...');
+  const countSel = $('imCount');
+  const count = countSel ? Number(countSel.value) || 12 : 12;
+  const sources = imSelectedSources();
+  setMsg('imMsg', 'جاري البحث' + (sources.length ? ' في ' + sources.length + ' مصدر...' : ' في عدة مواقع...'));
   try{
-    const r = await tApi('/api/tools/image-search', { q: q });
+    const r = await tApi('/api/tools/image-search', { q: q, count: count, sources: sources });
     if(!r.ok){ setMsg('imMsg', '⚠ ' + (r.error || 'فشل البحث'), true); return; }
     if(!r.images.length){ setMsg('imMsg', 'مافيش صور، جرّب كلمة تانية.', true); $('imResults').innerHTML=''; return; }
-    setMsg('imMsg', r.count + ' صورة من ' + (r.sources || []).length + ' مصدر');
+    setMsg('imMsg', r.count + ' صورة من ' + (r.sources || []).length + ' مصدر' + (r.images.length < count ? ' (المتاح أقل من المطلوب)' : ''));
     $('imResults').innerHTML = r.images.map(function(img){
       return '<a href="' + esc(img.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(img.title || img.source) + '">'
         + '<img src="' + esc(img.thumbnail || img.url) + '" alt="' + esc(img.title || '') + '" loading="lazy" referrerpolicy="no-referrer"/></a>';

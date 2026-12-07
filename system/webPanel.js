@@ -1185,7 +1185,9 @@ export async function handleWebRequest(req, res, client, options = {}) {
 		try {
 			return sendJson(res, 200, await searchImagesPublic(json?.q || json?.query, {
 				count: json?.count,
-				safeSearch: json?.safeSearch !== false,
+				sources: Array.isArray(json?.sources) ? json.sources : [],
+				// Anonymous visitors always get filtered results.
+				safeSearch: true,
 			}));
 		} catch (e) {
 			return sendJson(res, 200, { ok: false, error: e.message });
