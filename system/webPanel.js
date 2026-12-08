@@ -1263,6 +1263,13 @@ export async function handleWebRequest(req, res, client, options = {}) {
 		return streamJobFile(req, res, url.searchParams.get('id'), toolOwner);
 	}
 
+	if (isGetOrHead && url.pathname === '/api/tools/download/remote-file') {
+		const link = getRemoteLink(url.searchParams.get('id'));
+		if (!link) return sendJson(res, 404, { ok: false, error: 'انتهت صلاحية الرابط — افحص الرابط من جديد واستنى ثانية.' });
+		res.writeHead(302, { Location: link.url, 'Cache-Control': 'no-store' });
+		return res.end();
+	}
+
 	if (req.method === 'POST' && url.pathname === '/api/tools/download/probe') {
 		if (limited('tools-probe', 25, 10 * 60 * 1000)) return;
 		const { json } = await readBody(req);
