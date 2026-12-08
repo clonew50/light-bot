@@ -32,6 +32,13 @@ import {
 	createRemoteLink,
 	getRemoteLink,
 } from '../lib/panelDownloads.js';
+import {
+	apiBase,
+	API_CATEGORIES,
+	listApis,
+	callApi,
+	readCachedMedia,
+} from '../lib/nezukoApi.js';
 import { rateLimit, searchVideos, searchImagesPublic, readDocumentFromUrl, makePublicDocument, generateImagePublic } from '../lib/publicTools.js';
 import {
 	ensureSubBotStore,
@@ -1366,6 +1373,41 @@ export async function handleWebRequest(req, res, client, options = {}) {
 		if (!link) return sendJson(res, 200, { ok: false, error: 'انتهت صلاحية الرابط — أعد فحص الرابط.' });
 		res.writeHead(302, { Location: link.url, 'Cache-Control': 'no-store' });
 		return res.end();
+	}
+
+	if (req.method === 'GET' && url.pathname === '/api/apis') {
+		return sendJson(res, 200, {
+			ok: true,
+			base: apiBase(),
+			categories: Object.entries(API_CATEGORIES).map(([id, label]) => ({ id, label })),
+			apis: listApis({ q: url.searchParams.get('q'), category: url.searchParams.get('category') }),
+		});
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/apis/run') {
+		const { json } = await readBody(req);
+		try {
+			const result = await callApi(json?.name, json?.params);
+			pushEvent('تشغيل أداة API: ' + String(json?.name || '').slice(0, 40));
+			return sendJson(res, 200, { ok: true, result });
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
+	}
+
+	if (isGetOrHead && url.pathname === '/api/apis/media') {
+		const media = readCachedMedia(url.searchParams.get('id'));
+		if (!media) return sendJson(res, 404, { ok: false, error: 'الملف انتهت صلاحيته — شغّل الأداة تاني.' });
+		const types = {
+			'.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
+			'.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.pdf': 'application/pdf',
+		};
+		res.writeHead(200, {
+			'Content-Type': types[path.extname(media.file).toLowerCase()] || 'application/octet-stream',
+			'Content-Length': media.size,
+			'Cache-Control': 'private, max-age=600',
+		});
+		return fs.createReadStream(media.file).pipe(res);
 	}
 
 	if (req.method === 'POST' && url.pathname === '/api/downloads/cancel') {

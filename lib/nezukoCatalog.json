@@ -1,0 +1,1328 @@
+[
+ {
+  "name": "dark-gpt",
+  "path": "/api/ai/dark-gpt",
+  "category": "ai",
+  "method": "GET",
+  "description": "dark gpt ai بلا قيود",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "deep-seek",
+  "path": "/api/ai/deep-seek",
+  "category": "ai",
+  "method": "GET",
+  "description": "توليد النصوص والإجابات الذكية عبر نموذج DeepSeek",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "gemini-chat",
+  "path": "/api/ai/gemini-chat",
+  "category": "ai",
+  "method": "POST",
+  "description": "دردشة Gemini + رفع الصور عبر API مونت ديف (uploads-files)",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "lang",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "image",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "cloud-ai",
+  "path": "/api/ai/cloud-ai",
+  "category": "ai",
+  "method": "GET",
+  "description": "دردشة كلود يدعم البحث اصدار 3.5 Haiku",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "webSearch",
+    "type": "boolean",
+    "required": false
+   },
+   {
+    "name": "chatId",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "Qwen-7B",
+  "path": "/api/ai/Qwen-7B",
+  "category": "ai",
+  "method": "POST",
+  "description": "دردشة مع الذكاء الاصطناعي (Qwen 7B) عبر free.ai — بدون مفتاح API",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "model",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "lang",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "anime-voices",
+  "path": "/api/ai/anime-voices",
+  "category": "ai",
+  "method": "GET",
+  "description": "جلب بيانات جميع الأصوات مباشرة من المصدر مع الـ id وكل التفاصيل",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "id",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "lang",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "page",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "anime-tts",
+  "path": "/api/ai/anime-tts",
+  "category": "ai",
+  "method": "GET",
+  "description": "توليد صوت حسب voiceId وإرجاع مقطع صوتي مباشر للتشغيل الفوري في المتصفح",
+  "params": [
+   {
+    "name": "text",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "voiceId",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "speed",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "temperature",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "ai-video",
+  "path": "/api/ai/ai-video",
+  "category": "ai",
+  "method": "GET",
+  "description": "توليد فيديو بالذكاء الاصطناعي من النص وإرجاع ملف MP4 مباشر للتشغيل الفوري",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "duration",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "ratio",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "duck-chat",
+  "path": "/api/ai/duck-chat",
+  "category": "ai",
+  "method": "POST",
+  "description": "دردشة مع الذكاء الاصطناعي عبر duck.ai (gpt-5.6-luna وغيره) — بدون مفتاح APIs",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "effort",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "fulx-img-create-v1",
+  "path": "/api/aiimg/fulx-img-create-v1",
+  "category": "aiimg",
+  "method": "GET",
+  "description": "توليد صور أنمي واحترافية فائقة الجودة باستخدام نموذج FLUX الصاروخي واقتناص ديناميكي بالـ Regex",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "aspect",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "monte-ai-generate-image",
+  "path": "/api/aiimg/monte-ai-generate-image",
+  "category": "aiimg",
+  "method": "GET",
+  "description": "توليد صور بالذكاء الاصطناعي وعرضها مباشرة",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "qwen-image",
+  "path": "/api/aiimg/qwen-image",
+  "category": "aiimg",
+  "method": "GET",
+  "description": "توليد الصور بالذكاء الاصطناعي باستخدام نموذج كوين (qwen7b)",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "lang",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "nanobanana-Create-images",
+  "path": "/api/aiimg/nanobanana-Create-images",
+  "category": "aiimg",
+  "method": "GET",
+  "description": "توليد صور بالذكاء الاصطناعي بأنماط متعددة (comic, drawing, poster, logo, portrait) وإرجاع الصورة مباشرة",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "type",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "ratio",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "index",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "nanobanana-edit",
+  "path": "/api/aiimg/nanobanana-edit",
+  "category": "aiimg",
+  "method": "POST",
+  "description": "تعديل صور عبر نموذج Nanobanana يدعم جميع اللغات المستحسن (en)",
+  "params": [
+   {
+    "name": "file",
+    "type": "file",
+    "required": true
+   },
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "ratio",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "azorafly-search",
+  "path": "/api/anime/azorafly-search",
+  "category": "anime",
+  "method": "GET",
+  "description": "البحث عن المانهوا والمانجا في AzoraFly",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "page",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "azorafly-info",
+  "path": "/api/anime/azorafly-info",
+  "category": "anime",
+  "method": "GET",
+  "description": "جلب تفاصيل المانهوا وقائمة الفصول مرتبة من AzoraFly",
+  "params": [
+   {
+    "name": "slug",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "azorafly-download",
+  "path": "/api/anime/azorafly-download",
+  "category": "anime",
+  "method": "GET",
+  "description": "جلب روابط صور فصول المانهوا مرتبة بالترتيب من AzoraFly",
+  "params": [
+   {
+    "name": "slug",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "chapter",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "anime-w-search",
+  "path": "/api/anime/anime-w-search",
+  "category": "anime",
+  "method": "GET",
+  "description": "البحث عن الأنمي وجلب التفاصيل والبوستر والتقييم",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "anime-w-download",
+  "path": "/api/anime/anime-w-download",
+  "category": "anime",
+  "method": "GET",
+  "description": "جلب حلقات الأنمي وروابط التحميل المباشرة لكل حلقة بجميع الجودات",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "ep",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "facebook-api",
+  "path": "/api/download/facebook-api",
+  "category": "download",
+  "method": "GET",
+  "description": "تحميل فيديوهات Facebook",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "pinterest-downloader",
+  "path": "/api/download/pinterest-downloader",
+  "category": "download",
+  "method": "GET",
+  "description": "استخراج روابط تحميل الصور والفيديوهات مباشرة من Pinterest بأعلى جودة",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "snapchat",
+  "path": "/api/download/snapchat",
+  "category": "download",
+  "method": "GET",
+  "description": "تحميل الفيديوهات من سناب شات (Spotlight أو Story) بدون علامة مائية",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "tiktok-api",
+  "path": "/api/download/tiktok-api",
+  "category": "download",
+  "method": "GET",
+  "description": "تحميل فيديوهات TikTok بجودة HD أو SD",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "quality (optional: HD or SD, default: HD)",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "all-download-media",
+  "path": "/api/download/all-download-media",
+  "category": "download",
+  "method": "GET",
+  "description": "تحميل الفيديوهات والصور والصوتيات من جميع منصات التواصل الاجتماعي بجودات وصيغ متعددة مع روابط التحميل المباشرة",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "platform",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "youtube-dl",
+  "path": "/api/download/youtube-dl",
+  "category": "download",
+  "method": "GET",
+  "description": "جلب معلومات فيديوهات YouTube وروابط التحميل المباشرة بجميع الجودات (فيديو MP4 وصوت MP3/M4A/Opus)",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "type",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "instagram-dl",
+  "path": "/api/download/instagram-dl",
+  "category": "download",
+  "method": "GET",
+  "description": "تحميل فيديوهات وصور وريلز Instagram مع معلومات الحساب وروابط التحميل المباشرة",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "spotify-dl",
+  "path": "/api/download/spotify-dl",
+  "category": "download",
+  "method": "GET",
+  "description": "تحميل أغاني Spotify بصيغة MP3/M4A مع معلومات التراك والغلاف ورابط التحميل المباشر",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "format",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "snapchat-dl-v2",
+  "path": "/api/download/snapchat-dl-v2",
+  "category": "download",
+  "method": "GET",
+  "description": "تحميل فيديوهات وصوتيات Snapchat (Spotlight / Stories) مع بيانات الفيديو وروابط التحميل المباشرة (V2)",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "type",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "advice",
+  "path": "/api/fun/advice",
+  "category": "fun",
+  "method": "GET",
+  "description": "نصيحة عشوائية",
+  "params": []
+ },
+ {
+  "name": "anime-image",
+  "path": "/api/fun/anime-image",
+  "category": "fun",
+  "method": "GET",
+  "description": "صورة أنمي عشوائية تعرض مباشرة",
+  "params": []
+ },
+ {
+  "name": "dog-image",
+  "path": "/api/fun/dog-image",
+  "category": "fun",
+  "method": "GET",
+  "description": "صورة كلب عشوائية",
+  "params": []
+ },
+ {
+  "name": "joke-ar",
+  "path": "/api/fun/joke-ar",
+  "category": "fun",
+  "method": "GET",
+  "description": "نكتة عشوائية عربية",
+  "params": []
+ },
+ {
+  "name": "joke",
+  "path": "/api/fun/joke",
+  "category": "fun",
+  "method": "GET",
+  "description": "نكتة عشوائية بالإنجليزية",
+  "params": []
+ },
+ {
+  "name": "akinator",
+  "path": "/api/games/akinator",
+  "category": "games",
+  "method": "GET",
+  "description": "لعبة المارد (Akinator) التفاعلية مع توليد تلقائي لمفتاح الجلسة في أول سؤال وإدارة الجلسات والتخمين",
+  "params": [
+   {
+    "name": "action",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "session",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "answer",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "country-info",
+  "path": "/api/info/country-info",
+  "category": "info",
+  "method": "GET",
+  "description": "جلب معلومات الدول من ويكيبيديا",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "ip-info",
+  "path": "/api/info/ip-info",
+  "category": "info",
+  "method": "GET",
+  "description": "معلومات IP عبر ip-api",
+  "params": [
+   {
+    "name": "ip",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "weather",
+  "path": "/api/info/weather",
+  "category": "info",
+  "method": "GET",
+  "description": "حالة الطقس الحالية لمدينة عبر wttr.in",
+  "params": [
+   {
+    "name": "city",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "anilist-anime",
+  "path": "/api/info/anilist-anime",
+  "category": "info",
+  "method": "GET",
+  "description": "جلب بيانات الأنمي الكاملة والبحث عن الأنميات عبر AniList GraphQL",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "id",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "page",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "perPage",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "detail",
+    "type": "boolean",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "wikipedia",
+  "path": "/api/info/wikipedia",
+  "category": "info",
+  "method": "GET",
+  "description": "البحث وجلب المعلومات والملخصات والصور من موسوعة ويكيبيديا (عربي وإنجليزي)",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "lang",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "full",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "random-fact",
+  "path": "/api/random/random-fact",
+  "category": "random",
+  "method": "GET",
+  "description": "حقيقة عشوائية باللغة الإنجليزية",
+  "params": []
+ },
+ {
+  "name": "random-number",
+  "path": "/api/random/random-number",
+  "category": "random",
+  "method": "GET",
+  "description": "رقم عشوائي بين min و max",
+  "params": [
+   {
+    "name": "min",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "max",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "random-quote",
+  "path": "/api/random/random-quote",
+  "category": "random",
+  "method": "GET",
+  "description": "اقتباس عشوائي من Quotable",
+  "params": []
+ },
+ {
+  "name": "server-xo-game",
+  "path": "/api/random/server-xo-game",
+  "category": "random",
+  "method": "GET",
+  "description": "XO Game API (text-based)",
+  "params": [
+   {
+    "name": "action",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "gameId",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "player",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "index",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "pinterest-search",
+  "path": "/api/search/pinterest-search",
+  "category": "search",
+  "method": "GET",
+  "description": "البحث في صور بينترست وجلب الروابط الأصلية عالية الدقة مع بيانات الناشر كاملة",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "yt-search",
+  "path": "/api/search/yt-search",
+  "category": "search",
+  "method": "GET",
+  "description": "محرك بحث متطور لجلب الأغاني والفيديوهات وروابطها من اليوتيوب مباشرة",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "pinterest-video-search",
+  "path": "/api/search/pinterest-video-search",
+  "category": "search",
+  "method": "GET",
+  "description": "بحث وتحميل فيديوهات وصور بينترست",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "tiktok-search",
+  "path": "/api/search/tiktok-search",
+  "category": "search",
+  "method": "GET",
+  "description": "بحث فيديوهات تيك توك",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "challengeId",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "count",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "cursor",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "spotify-saerch",
+  "path": "/api/search/spotify-saerch",
+  "category": "search",
+  "method": "GET",
+  "description": "بحث اغاني في سبوتفاي",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "market",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "tiktok-search-v2",
+  "path": "/api/search/tiktok-search-v2",
+  "category": "search",
+  "method": "GET",
+  "description": "بحث فيديوهات TikTok مع روابط التحميل المباشرة وبيانات الفيديو والمؤلف والصوت (V2)",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "count",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "instagram-search",
+  "path": "/api/search/instagram-search",
+  "category": "search",
+  "method": "GET",
+  "description": "بحث فيديوهات انستجرام",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "soundcloud-search",
+  "path": "/api/search/soundcloud-search",
+  "category": "search",
+  "method": "GET",
+  "description": "بحث SoundCloud معلومات الاغنيه و رابطها cdn مباشر",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "resolve",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "tiktok-search-v3",
+  "path": "/api/search/tiktok-search-v3",
+  "category": "search",
+  "method": "GET",
+  "description": "بحث فيديوهات TikTok مع روابط البث المباشر والإحصائيات الكاملة (V3)",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "cursor",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "apple-music",
+  "path": "/api/search/apple-music",
+  "category": "search",
+  "method": "GET",
+  "description": "البحث في Apple Music وجلب معلومات الأغنية كاملة مع الغلاف عالي الدقة ومقطع المعاينة الصوتي",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "country",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "limit",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "wallhaven-search",
+  "path": "/api/search/wallhaven-search",
+  "category": "search",
+  "method": "GET",
+  "description": "⚠️ بحث صور Wallhaven — لا يدعم اللغة العربية (English only)",
+  "params": [
+   {
+    "name": "q",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "page",
+    "type": "number",
+    "required": false
+   },
+   {
+    "name": "categories",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "purity",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "sorting",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "order",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "full",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "instagram-stalker",
+  "path": "/api/stalker/instagram-stalker",
+  "category": "stalker",
+  "method": "GET",
+  "description": "فحص واستخراج بيانات حسابات إنستغرام",
+  "params": [
+   {
+    "name": "username",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "tiktok-stalker",
+  "path": "/api/stalker/tiktok-stalker",
+  "category": "stalker",
+  "method": "GET",
+  "description": "جلب معلومات حساب تيك توك بالتفصيل",
+  "params": [
+   {
+    "name": "user",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "twitter-stalker",
+  "path": "/api/stalker/twitter-stalker",
+  "category": "stalker",
+  "method": "GET",
+  "description": "فحص واستخراج معلومات حسابات تويتر مباشرة مع جلب روابط البروفايل والغلاف الأصلية من سيرفرات تويتر",
+  "params": [
+   {
+    "name": "username",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "youtube-stalker",
+  "path": "/api/stalker/youtube-stalker",
+  "category": "stalker",
+  "method": "GET",
+  "description": "فحص قنوات اليوتيوب واستخراج البيانات الكاملة والإحصائيات ورابط صورة البروفايل والغلاف بجودة عالية ديركت",
+  "params": [
+   {
+    "name": "channel",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "base64-decode",
+  "path": "/api/text/base64-decode",
+  "category": "text",
+  "method": "GET",
+  "description": "فك تشفير base64 إلى نص",
+  "params": [
+   {
+    "name": "text",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "base64-encode",
+  "path": "/api/text/base64-encode",
+  "category": "text",
+  "method": "GET",
+  "description": "تشفير نص إلى base64",
+  "params": [
+   {
+    "name": "text",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "qr-generator",
+  "path": "/api/text/qr-generator",
+  "category": "text",
+  "method": "GET",
+  "description": "توليد رابط صورة QR لنص",
+  "params": [
+   {
+    "name": "text",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "size",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "transcribe",
+  "path": "/api/text/transcribe",
+  "category": "text",
+  "method": "GET",
+  "description": "استخراج النصوص والتفريغ الصوتي من فيديوهات تيك توك، انستا، ويوتيوب",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "lang",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "text-translate",
+  "path": "/api/text/text-translate",
+  "category": "text",
+  "method": "GET",
+  "description": "ترجمة النصوص بين اللغات مع اكتشاف اللغة تلقائياً ودعم عدة مزودات احتياطية",
+  "params": [
+   {
+    "name": "text",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "to",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "bypass",
+  "path": "/api/tools/bypass",
+  "category": "tools",
+  "method": "GET",
+  "description": "تجاوز الروابط الخاصة بالإعلانات",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "media-proxy",
+  "path": "/api/tools/media-proxy",
+  "category": "tools",
+  "method": "GET",
+  "description": "أداة بروكسي باينري (Binary Proxy) لعرض الصور والفيديوهات مباشرة بدون تشويه النص",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "source_scraper",
+  "path": "/api/tools/source_scraper",
+  "category": "tools",
+  "method": "GET",
+  "description": "سحب السورس",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "uploads-files",
+  "path": "/api/tools/uploads-files",
+  "category": "tools",
+  "method": "POST",
+  "description": "رفع صورة إلى nezukouploads والحصول على رابط دائم (POST multipart)",
+  "params": [
+   {
+    "name": "file",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "txt-to-voice",
+  "path": "/api/tools/txt-to-voice",
+  "category": "tools",
+  "method": "GET",
+  "description": "تحويل النص إلى صوت — يرجّع مقطع MP3 مباشر (16 دولة عربية، ذكر/أنثى)",
+  "params": [
+   {
+    "name": "text",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "country",
+    "type": "string",
+    "required": false
+   },
+   {
+    "name": "gender",
+    "type": "string",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "multi-upload",
+  "path": "/api/tools/multi-upload",
+  "category": "tools",
+  "method": "POST",
+  "description": "رفع ملف أو صورة إلى عدة مصادر دائمة ومؤقتة في وقت واحد (POST multipart)",
+  "params": [
+   {
+    "name": "file",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "image-upscale",
+  "path": "/api/tools/image-upscale",
+  "category": "tools",
+  "method": "POST",
+  "description": "تحسين الصور وإرجاع رابط التحسين المباشر والدقة (POST multipart)",
+  "params": [
+   {
+    "name": "file",
+    "type": "string",
+    "required": true
+   },
+   {
+    "name": "multiplier",
+    "type": "number",
+    "required": false
+   }
+  ]
+ },
+ {
+  "name": "music-identify",
+  "path": "/api/tools/music-identify",
+  "category": "tools",
+  "method": "GET",
+  "description": "التعرف على الموسيقى والأغاني من رابط صوت أو فيديو (ACRCloud + روابط المنصات)",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": true
+   }
+  ]
+ },
+ {
+  "name": "remove-bg",
+  "path": "/api/tools/remove-bg",
+  "category": "tools",
+  "method": "POST",
+  "description": "إزالة خلفية الصور بالذكاء الاصطناعي (رفع صورة مباشرة أو عبر رابط) وإرجاع الصورة PNG شفافة مباشرة",
+  "params": [
+   {
+    "name": "file",
+    "type": "file",
+    "required": true
+   }
+  ]
+ }
+]

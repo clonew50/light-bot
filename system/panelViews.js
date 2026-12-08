@@ -1335,6 +1335,7 @@ ${PANEL_MOTION_JS}
       <button type="button" class="side-btn" data-sec="subbots" onclick="showSection('subbots', this)"><span>البوتات الفرعية</span><span class="side-count" id="navSubCount">0</span></button>
       <button type="button" class="side-btn" data-sec="send" onclick="showSection('send', this)"><span>استوديو الإرسال</span></button>
       <button type="button" class="side-btn" data-sec="downloads" onclick="showSection('downloads', this)"><span>التحميلات</span><span class="side-count" id="navDlCount">0</span></button>
+      <button type="button" class="side-btn" data-sec="apis" onclick="showSection('apis', this)"><span>أدوات API</span><span class="side-count">72</span></button>
       <button type="button" class="side-btn" data-sec="bugs" onclick="showSection('bugs', this)"><span>بلاغات الأخطاء</span><span class="side-count" id="navBugCount">0</span></button>
       <button type="button" class="side-btn" data-sec="commands" onclick="showSection('commands', this)"><span>الأوامر والإحصائيات</span><span class="side-count" id="navCmdCount">0</span></button>
       <button type="button" class="side-btn" data-sec="security" onclick="showSection('security', this)"><span>الصيانة والسجل</span></button>
@@ -1366,6 +1367,7 @@ ${PANEL_MOTION_JS}
       <button type="button" class="seg-btn" data-sec="subbots" onclick="showSection('subbots', this)">الفرعية</button>
       <button type="button" class="seg-btn" data-sec="send" onclick="showSection('send', this)">إرسال</button>
       <button type="button" class="seg-btn" data-sec="downloads" onclick="showSection('downloads', this)">تحميل</button>
+      <button type="button" class="seg-btn" data-sec="apis" onclick="showSection('apis', this)">API</button>
       <button type="button" class="seg-btn" data-sec="bugs" onclick="showSection('bugs', this)">البلاغات</button>
       <button type="button" class="seg-btn" data-sec="commands" onclick="showSection('commands', this)">الأوامر</button>
       <button type="button" class="seg-btn" data-sec="security" onclick="showSection('security', this)">السجل</button>
@@ -1630,6 +1632,43 @@ ${PANEL_MOTION_JS}
         <div id="dlJobs"><div class="muted">لا توجد تحميلات بعد</div></div>
       </section>
 
+      <!-- Section: Nezuko API tools -->
+      <section class="surface section-gap" data-section="apis">
+        <div class="surface-head">
+          <div>
+            <h2 class="surface-title">أدوات API</h2>
+            <p class="surface-sub">كل أدوات المزوّد (ذكاء اصطناعي، توليد صور، تحميل، بحث، معلومات، أدوات نص) — اختار أداة، املأ القيم، وشوف النتيجة هنا</p>
+          </div>
+          <span class="meta-line" id="apiCount">جاري التحميل...</span>
+        </div>
+
+        <div class="form-row" style="margin-bottom:10px">
+          <div class="field" style="margin-bottom:0">
+            <input id="apiSearch" placeholder="ابحث: طقس، تيك توك، أنمي، صور..." oninput="apiFilter()"/>
+          </div>
+          <select id="apiCat" onchange="apiFilter()" style="max-width:220px"></select>
+        </div>
+
+        <div id="apiList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;max-height:300px;overflow:auto;padding:2px"></div>
+
+        <div id="apiRunBox" class="hidden" style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px">
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:10px">
+            <div>
+              <div id="apiRunName" class="mono" style="font-weight:700"></div>
+              <div id="apiRunDesc" class="muted" style="font-size:12px"></div>
+            </div>
+            <span id="apiRunMethod" class="meta-line"></span>
+          </div>
+          <div id="apiFields" class="form-row" style="flex-wrap:wrap;gap:8px"></div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
+            <button type="button" class="btn sm primary" onclick="apiRun()" id="apiRunBtn">▶ تشغيل</button>
+            <span id="apiRunMsg" class="muted"></span>
+          </div>
+          <div id="apiMedia" style="margin-top:12px"></div>
+          <pre id="apiOut" class="mono" dir="ltr" style="margin-top:10px;max-height:300px;overflow:auto;white-space:pre-wrap;font-size:12px"></pre>
+        </div>
+      </section>
+
       <!-- Section: Bug Reports Inbox -->
       <section class="surface section-gap" data-section="bugs">
         <div class="surface-head">
@@ -1707,6 +1746,7 @@ const SEC_LABELS = {
   subbots: 'البوتات الفرعية',
   send: 'استوديو الإرسال',
   downloads: 'التحميلات',
+  apis: 'أدوات API',
   bugs: 'بلاغات الأخطاء',
   commands: 'الأوامر والإحصائيات',
   security: 'الصيانة والسجل'
@@ -1724,6 +1764,7 @@ function showSection(sec, triggerBtn){
   });
   if(triggerBtn && sec !== 'all') window.scrollTo({ top: 0, behavior: 'smooth' });
   if(sec === 'downloads') dlStatus();
+  if(sec === 'apis') apiInit();
 }
 
 async function api(path, opts){
@@ -2014,6 +2055,110 @@ async function dlBrowserDownload(){
     window.open('/api/downloads/remote-file?id=' + encodeURIComponent(r.id), '_blank');
     if($('dlStartMsg')) $('dlStartMsg').textContent = 'فتحنا التحميل في المتصفح';
   }catch(e){ if($('dlStartMsg')) $('dlStartMsg').textContent = '⚠ ' + e.message; }
+  finally{ if(btn) btn.disabled = false; }
+}
+
+/* ---------------- API tools (all provider endpoints) ---------------- */
+let apiCatalog = null;
+let apiSelected = null;
+
+async function apiInit(){
+  if(!apiCatalog){
+    try{
+      const r = await api('/api/apis');
+      if(!r.ok) return;
+      apiCatalog = r.apis || [];
+      if($('apiCount')) $('apiCount').textContent = apiCatalog.length + ' أداة';
+      const cat = $('apiCat');
+      if(cat){
+        cat.innerHTML = '<option value="">كل الأقسام</option>' + (r.categories || [])
+          .map(function(c){ return '<option value="' + esc(c.id) + '">' + esc(c.label) + '</option>'; }).join('');
+      }
+    }catch(e){ return; }
+  }
+  apiFilter();
+}
+
+function apiFilter(){
+  const wrap = $('apiList'); if(!wrap) return;
+  const q = (($('apiSearch') && $('apiSearch').value) || '').trim().toLowerCase();
+  const cat = ($('apiCat') && $('apiCat').value) || '';
+  const items = (apiCatalog || []).filter(function(a){
+    return (!cat || a.category === cat)
+      && (!q || (a.name + ' ' + a.description + ' ' + a.path).toLowerCase().indexOf(q) >= 0);
+  });
+  if(!items.length){ wrap.innerHTML = '<div class="muted">مفيش أداة مطابقة</div>'; return; }
+  wrap.innerHTML = items.map(function(a){
+    return '<button type="button" class="btn sm ghost" style="display:block;text-align:start;overflow:hidden" data-n="' + esc(a.name) + '" onclick="apiPick(this.dataset.n)" title="' + esc(a.description) + '">'
+      + '<span class="mono" style="font-size:11px">' + esc(a.name) + '</span><br>'
+      + '<span class="muted" style="font-size:11px">' + esc(a.description || '') + '</span></button>';
+  }).join('');
+}
+
+function apiPick(name){
+  const found = (apiCatalog || []).find(function(a){ return a.name === name; });
+  if(!found) return;
+  apiSelected = found;
+  if($('apiRunBox')) $('apiRunBox').classList.remove('hidden');
+  if($('apiRunName')) $('apiRunName').textContent = found.name;
+  if($('apiRunDesc')) $('apiRunDesc').textContent = found.description || '';
+  if($('apiRunMethod')) $('apiRunMethod').textContent = found.method;
+  if($('apiOut')) $('apiOut').textContent = '';
+  if($('apiMedia')) $('apiMedia').innerHTML = '';
+  if($('apiRunMsg')) $('apiRunMsg').textContent = '';
+  const box = $('apiFields');
+  if(!box) return;
+  const params = found.params || [];
+  box.innerHTML = params.length ? params.map(function(p){
+    const label = esc(p.name) + (p.required ? ' *' : '');
+    if(p.type === 'boolean'){
+      return '<div class="field" style="margin-bottom:0;min-width:170px;flex:1"><label>' + label + '</label>'
+        + '<select data-p="' + esc(p.name) + '"><option value="">—</option><option value="true">true</option><option value="false">false</option></select></div>';
+    }
+    return '<div class="field" style="margin-bottom:0;min-width:170px;flex:1"><label>' + label + '</label>'
+      + '<input data-p="' + esc(p.name) + '" class="' + (/url|image|file|img/i.test(p.name) ? 'ltr mono' : '') + '" dir="auto" placeholder="' + esc(p.name === 'file' || p.name === 'image' ? 'رابط صورة (https://...)' : (p.type || 'text')) + '"/></div>';
+  }).join('') : '<div class="muted">الأداة مش محتاجة قيم</div>';
+}
+
+async function apiRun(){
+  if(!apiSelected) return;
+  const params = {};
+  document.querySelectorAll('#apiFields [data-p]').forEach(function(el){
+    if(el.value !== '') params[el.dataset.p] = el.value;
+  });
+  const btn = $('apiRunBtn'); if(btn) btn.disabled = true;
+  if($('apiRunMsg')) $('apiRunMsg').textContent = 'جاري التشغيل...';
+  try{
+    const r = await api('/api/apis/run', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({name: apiSelected.name, params: params})});
+    if(!r.ok) throw new Error(r.error || 'فشل التشغيل');
+    const res = r.result || {};
+    if($('apiRunMsg')) $('apiRunMsg').textContent = 'HTTP ' + (res.status || '') + (res.ok === false ? ' — رجّعت خطأ' : '');
+    const media = $('apiMedia');
+    if(media){
+      media.innerHTML = '';
+      const type = String(res.contentType || '');
+      if(res.kind === 'media' && res.mediaUrl){
+        if(type.indexOf('image/') === 0) media.innerHTML = '<img alt="" src="' + res.mediaUrl + '" style="max-width:100%;border-radius:12px"/>';
+        else if(type.indexOf('audio/') === 0) media.innerHTML = '<audio controls src="' + res.mediaUrl + '"></audio>';
+        else if(type.indexOf('video/') === 0) media.innerHTML = '<video controls src="' + res.mediaUrl + '" style="max-width:100%;border-radius:12px"></video>';
+        else media.innerHTML = '<a class="btn sm" href="' + res.mediaUrl + '" target="_blank" rel="noopener">فتح الملف</a>';
+      } else {
+        const data = res.data || {};
+        const link = data.url || data.download_url || data.image || data.thumbnail || data.audio_url
+          || (data.data && (data.data.url || data.data.download_url));
+        if(typeof link === 'string' && /^https?:/i.test(link)){
+          const lower = String(link).toLowerCase();
+          const isImage = ['.png', '.jpg', '.jpeg', '.webp', '.gif'].some(function(ext){ return lower.indexOf(ext) >= 0; })
+            || apiSelected.category === 'aiimg';
+          media.innerHTML = isImage
+            ? '<img alt="" src="' + esc(link) + '" style="max-width:100%;border-radius:12px"/>'
+            : '<a class="btn sm" href="' + esc(link) + '" target="_blank" rel="noopener">فتح الرابط</a>';
+        }
+      }
+    }
+    if($('apiOut')) $('apiOut').textContent = res.kind === 'json' ? JSON.stringify(res.data == null ? res.text : res.data, null, 2) : String(res.text || '');
+  }catch(e){ if($('apiRunMsg')) $('apiRunMsg').textContent = '⚠ ' + e.message; }
   finally{ if(btn) btn.disabled = false; }
 }
 
