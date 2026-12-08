@@ -26,6 +26,8 @@ import {
 	streamJobFile,
 	installYtDlp,
 	isInstallingYtDlp,
+	saveCookiesText,
+	clearCookies,
 } from '../lib/panelDownloads.js';
 import { rateLimit, searchVideos, searchImagesPublic, readDocumentFromUrl, makePublicDocument, generateImagePublic } from '../lib/publicTools.js';
 import {
@@ -1361,6 +1363,27 @@ export async function handleWebRequest(req, res, client, options = {}) {
 			.then((info) => pushEvent('تم تثبيت محرّك التحميل yt-dlp ' + (info.version || '')))
 			.catch((e) => pushEvent('فشل تثبيت محرّك التحميل: ' + e.message));
 		return sendJson(res, 200, { ok: true, installing: true });
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/cookies') {
+		const { json } = await readBody(req);
+		try {
+			const summary = saveCookiesText(json?.text);
+			pushEvent(`تم حفظ كوكيز التحميل (${summary.saved} كوكي) — المواقع اللي بتحجب الخادم هتشتغل.`);
+			return sendJson(res, 200, summary);
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/cookies/clear') {
+		try {
+			const summary = clearCookies();
+			pushEvent('تم حذف كوكيز التحميل المحفوظة من اللوحة.');
+			return sendJson(res, 200, summary);
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
 	}
 
 	if (req.method === 'POST' && url.pathname === '/api/maintenance') {

@@ -1583,7 +1583,24 @@ ${PANEL_MOTION_JS}
           </div>
           <button type="button" class="btn sm primary" onclick="dlProbe()" id="dlProbeBtn">فحص الرابط</button>
         </div>
-        <p class="hint" style="margin:0 0 10px">يدعم يوتيوب · تيك توك · فيسبوك · إنستجرام · تويتر/X · ساوند كلاود · وأي رابط وسائط مباشر. لو موقع رفض الطلب من عنوان الخادم (يوتيوب خصوصاً)، ضع ملف كوكيز Netscape في <span class="mono">data/yt-cookies.txt</span> أو اضبط <span class="mono">PANEL_YTDLP_COOKIES</span> وسيعمل التحميل.</p>
+        <p class="hint" style="margin:0 0 10px">يدعم يوتيوب · تيك توك · فيسبوك · إنستجرام · تويتر/X · ساوند كلاود · وأي رابط وسائط مباشر. لو موقع رفض الطلب من عنوان الخادم (يوتيوب خصوصاً)، افتح «كوكيز يوتيوب» تحت والصق كوكيزك — أو ضع ملف Netscape في <span class="mono">data/yt-cookies.txt</span> واضبط <span class="mono">PANEL_YTDLP_COOKIES</span>.</p>
+
+        <details class="dl-cookie-box" style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px">
+          <summary style="cursor:pointer;font-weight:600;font-size:13px">كوكيز يوتيوب — الحل لو يوتيوب رفض الخادم</summary>
+          <p class="hint" style="margin:8px 0">يوتيوب بيعتبر عنوان IP بتاع الخادم «بوت» في بعض الأحيان ويرفض كل الفيديوهات. الصق كوكيز حسابك مرة واحدة وهتُستخدم تلقائياً في الفحص والتحميل. الحالة: <span id="dlCookieState" class="mono">جاري الفحص...</span></p>
+          <textarea id="dlCookieText" class="mono" dir="ltr" rows="4" placeholder="SID=...; HSID=...; SSID=...; __Secure-1PSID=..." style="width:100%;box-sizing:border-box;resize:vertical"></textarea>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+            <button type="button" class="btn sm primary" onclick="dlSaveCookies()">حفظ الكوكيز</button>
+            <button type="button" class="btn sm ghost" onclick="dlClearCookies()">حذف المحفوظ</button>
+            <span id="dlCookieMsg" class="muted"></span>
+          </div>
+          <ol class="hint" style="margin:10px 0 0;padding-inline-start:18px">
+            <li>سجّل الدخول ليوتيوب في متصفحك.</li>
+            <li>افتح أي فيديو ← F12 ← تبويب Network ← اختار أي طلب على youtube.com ← انسخ قيمة هيدر <span class="mono">Cookie</span>.</li>
+            <li>الصقها فوق واضغط حفظ (يقبل كذلك محتوى ملف Netscape من إضافة «Get cookies.txt LOCALLY»).</li>
+          </ol>
+        </details>
+
         <p id="dlMsg" class="muted" style="margin-bottom:8px"></p>
 
         <div id="dlResult" class="hidden" style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px;display:flex;gap:14px;flex-wrap:wrap">
@@ -1839,11 +1856,50 @@ async function dlStatus(){
     : (eng.installing ? 'جاري تثبيت المحرّك...' : 'المحرّك غير مثبّت');
   const box = $('dlSetupBox');
   if(box) box.classList.toggle('hidden', !!eng.installed);
+  renderDlCookieState(s.cookies);
   const jobs = s.jobs || [];
   const active = jobs.filter(function(j){ return j.status === 'running' || j.status === 'queued'; }).length;
   if($('navDlCount')) $('navDlCount').textContent = active;
   renderDlJobs(jobs);
   if(active) setTimeout(dlStatus, 2500);
+}
+
+function renderDlCookieState(c){
+  const el = $('dlCookieState');
+  if(!el) return;
+  if(!c || !c.present){ el.textContent = 'لا توجد كوكيز محفوظة'; return; }
+  let when = '';
+  try{ when = c.updatedAt ? new Date(c.updatedAt).toLocaleDateString('ar-EG') : ''; }catch(e){}
+  const parts = [c.loggedIn ? 'جاهزة ✓' : 'محمّلة (مفيش كوكيز تسجيل دخول واضحة)'];
+  if(c.count) parts.push(c.count + ' كوكي');
+  if(when) parts.push('آخر تحديث ' + when);
+  el.textContent = parts.join(' · ');
+}
+
+async function dlSaveCookies(){
+  const box = $('dlCookieText');
+  const text = (box && box.value || '').trim();
+  const msg = $('dlCookieMsg');
+  if(!text){ if(msg) msg.textContent = 'الصق الكوكيز الأول.'; return; }
+  if(msg) msg.textContent = 'جاري الحفظ...';
+  try{
+    const r = await api('/api/downloads/cookies', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})});
+    if(r && r.ok === false) throw new Error(r.error || 'فشل الحفظ');
+    if(msg) msg.textContent = 'تم حفظ ' + (r.saved || 0) + ' كوكي ✓';
+    if(box) box.value = '';
+    renderDlCookieState(r);
+    toast('تم حفظ كوكيز التحميل', 'ok');
+  }catch(e){ if(msg) msg.textContent = '⚠ ' + e.message; }
+}
+
+async function dlClearCookies(){
+  const msg = $('dlCookieMsg');
+  if(msg) msg.textContent = 'جاري الحذف...';
+  try{
+    const r = await api('/api/downloads/cookies/clear', {method:'POST'});
+    if(msg) msg.textContent = r && r.removed ? 'تم الحذف' : 'لا يوجد ملف محفوظ من اللوحة';
+    renderDlCookieState(r);
+  }catch(e){ if(msg) msg.textContent = '⚠ ' + e.message; }
 }
 
 async function dlInstall(){
@@ -1868,6 +1924,7 @@ async function dlProbe(){
     if(!r.ok){
       dlMsg('⚠ ' + (r.error || 'فشل الفحص'), 'err');
       if(r.code === 'YTDLP_MISSING'){ const b = $('dlSetupBox'); if(b) b.classList.remove('hidden'); }
+      if(/كوكيز|بوت/.test(r.error || '')){ const cbox = document.querySelector('.dl-cookie-box'); if(cbox) cbox.open = true; }
       const res = $('dlResult'); if(res) res.classList.add('hidden');
       return;
     }
