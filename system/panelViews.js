@@ -2165,7 +2165,7 @@ async function apiRun(){
 
 function dlStatText(job){
   if(job.status === 'queued') return 'في الانتظار';
-  if(job.status === 'running') return 'جاري التحميل ' + (job.percent || 0) + '%';
+  if(job.status === 'running') return job.indeterminate ? 'جاري التحميل' : 'جاري التحميل ' + (job.percent || 0) + '%';
   if(job.status === 'done') return 'جاهز للتحميل';
   if(job.status === 'cancelled') return 'ملغي';
   return 'فشل';
@@ -2178,7 +2178,7 @@ function renderDlJobs(jobs){
   wrap.innerHTML = jobs.map(function(job){
     const pct = Math.max(0, Math.min(100, job.status === 'done' ? 100 : (job.percent || 0)));
     const meta = [];
-    if(job.status === 'running'){ if(job.speed) meta.push(job.speed); if(job.eta) meta.push('ETA ' + job.eta); }
+    if(job.status === 'running'){ if(job.downloadedText) meta.push('اتنزّل ' + job.downloadedText); if(job.speed) meta.push(job.speed); if(job.eta) meta.push('ETA ' + job.eta); }
     if(job.size) meta.push(job.sizeText || '');
     if(job.error) meta.push(job.error);
     const actions = [];
@@ -2191,7 +2191,7 @@ function renderDlJobs(jobs){
       + '<div style="flex:1;min-width:180px"><div style="font-weight:600;font-size:13px">' + esc(job.title || job.url) + '</div>'
       + '<div class="muted" style="font-size:11px;margin-top:3px">' + esc(dlStatText(job) + (meta.filter(Boolean).length ? ' • ' + meta.filter(Boolean).join(' • ') : '')) + '</div></div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + actions.join('') + '</div></div>'
-      + '<div class="bar-track" style="margin-top:9px"><div class="bar-fill" style="transform:scaleX(' + (pct / 100) + ')"></div></div>'
+      + '<div class="bar-track" style="margin-top:9px"><div class="bar-fill' + ((job.indeterminate && job.status === 'running') ? ' indeterminate' : '') + '" style="' + ((job.indeterminate && job.status === 'running') ? '' : 'transform:scaleX(' + (pct / 100) + ')') + '"></div></div>'
       + '</div>';
   }).join('');
 }
@@ -2771,7 +2771,7 @@ async function tvStart(){
 
 function jobLabel(job){
   if(job.status === 'queued') return 'في الانتظار';
-  if(job.status === 'running') return 'جاري التحميل ' + (job.percent || 0) + '%';
+  if(job.status === 'running') return job.indeterminate ? 'جاري التحميل' : 'جاري التحميل ' + (job.percent || 0) + '%';
   if(job.status === 'done') return 'جاهز';
   if(job.status === 'cancelled') return 'ملغي';
   return 'فشل';
@@ -2783,7 +2783,7 @@ function renderJobs(jobs){
   wrap.innerHTML = jobs.map(function(job){
     const pct = Math.max(0, Math.min(100, job.status === 'done' ? 100 : (job.percent || 0)));
     const meta = [jobLabel(job)];
-    if(job.status === 'running'){ if(job.speed) meta.push(job.speed); if(job.eta) meta.push('ETA ' + job.eta); }
+    if(job.status === 'running'){ if(job.downloadedText) meta.push('اتنزّل ' + job.downloadedText); if(job.speed) meta.push(job.speed); if(job.eta) meta.push('ETA ' + job.eta); }
     if(job.sizeText) meta.push(job.sizeText);
     if(job.error) meta.push(job.error);
     const actions = [];
@@ -2795,7 +2795,7 @@ function renderJobs(jobs){
       + '<div style="flex:1;min-width:170px"><div style="font-weight:600;font-size:12.5px">' + esc(job.title || job.url) + '</div>'
       + '<div class="muted" style="font-size:11px;margin-top:3px">' + esc(meta.filter(Boolean).join(' • ')) + '</div></div>'
       + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + actions.join('') + '</div></div>'
-      + '<div class="bar-track" style="margin-top:8px"><div class="bar-fill" style="transform:scaleX(' + (pct / 100) + ')"></div></div>'
+      + '<div class="bar-track" style="margin-top:8px"><div class="bar-fill' + ((job.indeterminate && job.status === 'running') ? ' indeterminate' : '') + '" style="' + ((job.indeterminate && job.status === 'running') ? '' : 'transform:scaleX(' + (pct / 100) + ')') + '"></div></div>'
       + '</div>';
   }).join('');
 }

@@ -426,6 +426,9 @@ export const PANEL_CSS = `
     height:100%;background:var(--acc);border-radius:3px;
     transform-origin:right;transition:transform .3s var(--ease);
   }
+  /* Provider sent no content-length: pulse the bar instead of freezing at 0%. */
+  .bar-fill.indeterminate{animation:barIndeterminate 1.3s ease-in-out infinite}
+  @keyframes barIndeterminate{0%{transform:scaleX(.14)}50%{transform:scaleX(1)}100%{transform:scaleX(.14)}}
 
   /* ---------- Logs ---------- */
   .log-box{
