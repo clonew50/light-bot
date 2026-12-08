@@ -130,6 +130,18 @@ npm start
 
 بديل عبر متغيّر بيئة (لو عايز ملف تديره أنت): `PANEL_YTDLP_COOKIES=/path/to/cookies.txt`.
 
+**لو حتى الكوكيز الصالحة مرفوضة** (`blocked`): ده حجب بعنوان الـIP نفسه، ومفيش
+API عام مجاني بيحله (cobalt العام بقى محتاج auth، وPiped/Invidious محجوبين).
+الحل الوحيد إن التحميل يخرج من عنوان تاني:
+
+```bash
+PANEL_YTDLP_PROXY=http://user:pass@host:port   # HTTP أو SOCKS5
+```
+
+بيتمرر `--proxy` لكل أوامر yt-dlp (الفحص، اختبار الكوكيز، والتحميل). قيمة
+سليمة = يوتيوب هيرجع يشتغل من غير كوكيز كمان. حالة البروكسي بتظهر في
+`GET /api/downloads` جوه `proxy`.
+
 ### مسارات الكوكيز في اللوحة
 
 | المسار | الوظيفة |
@@ -166,6 +178,7 @@ npm start
 | `PANEL_DOWNLOAD_MAX_MB` | `1024` | أقصى حجم ملف مسموح (ميجابايت) |
 | `PANEL_DOWNLOAD_TTL_MIN` | `60` | مدة بقاء الملفات قبل الحذف التلقائي (دقيقة) |
 | `PANEL_DOWNLOAD_TIMEOUT_MIN` | `30` | أقصى مدة لتحميل واحد (دقيقة) |
+| `PANEL_YTDLP_PROXY` | — | بروكسي/خروج بديل لـyt-dlp (`http://` أو `socks5://`) — الحل لحجب يوتيوب لعنوان السيرفر |
 | `PANEL_YTDLP_PATH` | — | مسار `yt-dlp` جاهز لو مش عايز النسخة المُدارة |
 | `PANEL_DOWNLOAD_DIR` / `PANEL_BIN_DIR` | `data/tmp/panel-dl` / `data/bin` | مكان الملفات والـbinaries |
 

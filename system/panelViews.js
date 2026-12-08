@@ -1852,9 +1852,9 @@ async function dlStatus(){
   let s;
   try{ s = await api('/api/downloads'); }catch(e){ return; }
   const eng = s.engine || {};
-  if($('dlEngine')) $('dlEngine').textContent = eng.installed
+  if($('dlEngine')) $('dlEngine').textContent = (eng.installed
     ? ('yt-dlp ' + (eng.version || ''))
-    : (eng.installing ? 'جاري تثبيت المحرّك...' : 'المحرّك غير مثبّت');
+    : (eng.installing ? 'جاري تثبيت المحرّك...' : 'المحرّك غير مثبّت')) + (s.proxy ? ' · بروكسي ✓' : '');
   const box = $('dlSetupBox');
   if(box) box.classList.toggle('hidden', !!eng.installed);
   renderDlCookieState(s.cookies);
