@@ -2183,6 +2183,7 @@ function renderDlJobs(jobs){
     if(job.error) meta.push(job.error);
     const actions = [];
     if(job.fileReady) actions.push('<a class="btn sm primary" href="/api/downloads/file?id=' + encodeURIComponent(job.id) + '">⤓ تحميل الملف</a>');
+    if(job.browserLink) actions.push('<a class="btn sm primary" href="' + esc(job.browserLink) + '" target="_blank" rel="noopener">↗ نزّل في المتصفح</a>');
     if(job.status === 'running' || job.status === 'queued') actions.push('<button type="button" class="btn sm danger" data-id="' + job.id + '" onclick="dlCancel(this.dataset.id)">إلغاء</button>');
     else actions.push('<button type="button" class="btn sm ghost" data-id="' + job.id + '" onclick="dlRemove(this.dataset.id)">حذف</button>');
     return '<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px">'
