@@ -29,6 +29,8 @@ import {
 	saveCookiesText,
 	clearCookies,
 	verifyCookies,
+	createRemoteLink,
+	getRemoteLink,
 } from '../lib/panelDownloads.js';
 import { rateLimit, searchVideos, searchImagesPublic, readDocumentFromUrl, makePublicDocument, generateImagePublic } from '../lib/publicTools.js';
 import {
@@ -1340,12 +1342,30 @@ export async function handleWebRequest(req, res, client, options = {}) {
 				choiceId: json?.choiceId,
 				title: json?.title,
 				thumbnail: json?.thumbnail,
+				remote: json?.remote,
 			});
 			pushEvent('بدأ تحميل وسائط من اللوحة: ' + String(job.title || job.url).slice(0, 60));
 			return sendJson(res, 200, { ok: true, job });
 		} catch (e) {
 			return sendJson(res, 200, { ok: false, error: e.message });
 		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/remote-link') {
+		const { json } = await readBody(req);
+		try {
+			const link = await createRemoteLink(json?.url, json?.choiceId);
+			return sendJson(res, 200, { ok: true, ...link });
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
+	}
+
+	if (req.method === 'GET' && url.pathname === '/api/downloads/remote-file') {
+		const link = getRemoteLink(url.searchParams.get('id'));
+		if (!link) return sendJson(res, 200, { ok: false, error: 'انتهت صلاحية الرابط — أعد فحص الرابط.' });
+		res.writeHead(302, { Location: link.url, 'Cache-Control': 'no-store' });
+		return res.end();
 	}
 
 	if (req.method === 'POST' && url.pathname === '/api/downloads/cancel') {

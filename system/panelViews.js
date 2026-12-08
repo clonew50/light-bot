@@ -1613,8 +1613,11 @@ ${PANEL_MOTION_JS}
               <label for="dlChoice">الجودة والصيغة</label>
               <select id="dlChoice"></select>
             </div>
-            <button type="button" class="primary" onclick="dlStart()" id="dlStartBtn">⤓ ابدأ التحميل</button>
-            <span id="dlStartMsg" class="muted" style="margin-inline-start:10px"></span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="primary" onclick="dlStart()" id="dlStartBtn">⤓ ابدأ التحميل</button>
+              <button type="button" class="btn ghost hidden" onclick="dlBrowserDownload()" id="dlBrowserBtn" title="لما مزوّد الاستخراج يحمي الملف بـCloudflare">↗ نزّل في المتصفح</button>
+              <span id="dlStartMsg" class="muted"></span>
+            </div>
           </div>
         </div>
 
@@ -1959,6 +1962,9 @@ async function dlProbe(){
     if($('dlTitle')) $('dlTitle').textContent = r.title || 'وسائط';
     const meta = [];
     if(r.site) meta.push(r.site);
+    if(r.remote) meta.push('استخراج خارجي');
+    const browserBtn = $('dlBrowserBtn');
+    if(browserBtn) browserBtn.classList.toggle('hidden', !r.remote);
     if(r.duration) meta.push('⏱ ' + r.duration);
     if(r.uploader) meta.push('👤 ' + r.uploader);
     if(r.isLive) meta.push('بث مباشر');
@@ -1986,11 +1992,27 @@ async function dlStart(){
   const btn = $('dlStartBtn'); if(btn) btn.disabled = true;
   try{
     const r = await api('/api/downloads/start', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({url: dlInfo.url, choiceId: choiceId, title: dlInfo.title, thumbnail: dlInfo.thumbnail})});
+      body: JSON.stringify({url: dlInfo.url, choiceId: choiceId, title: dlInfo.title, thumbnail: dlInfo.thumbnail, remote: !!dlInfo.remote})});
     if(!r.ok) throw new Error(r.error || 'فشل بدء التحميل');
     if($('dlStartMsg')) $('dlStartMsg').textContent = 'أضيف للقائمة';
     toast('بدأ التحميل', 'ok');
     dlStatus();
+  }catch(e){ if($('dlStartMsg')) $('dlStartMsg').textContent = '⚠ ' + e.message; }
+  finally{ if(btn) btn.disabled = false; }
+}
+
+async function dlBrowserDownload(){
+  if(!dlInfo){ dlMsg('افحص الرابط أولاً.', 'err'); return; }
+  const sel = $('dlChoice');
+  const choiceId = sel && sel.value;
+  if(!choiceId){ dlMsg('اختار الجودة.', 'err'); return; }
+  const btn = $('dlBrowserBtn'); if(btn) btn.disabled = true;
+  try{
+    const r = await api('/api/downloads/remote-link', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({url: dlInfo.url, choiceId: choiceId})});
+    if(!r.ok) throw new Error(r.error || 'تعذّر تجهيز الرابط');
+    window.open('/api/downloads/remote-file?id=' + encodeURIComponent(r.id), '_blank');
+    if($('dlStartMsg')) $('dlStartMsg').textContent = 'فتحنا التحميل في المتصفح';
   }catch(e){ if($('dlStartMsg')) $('dlStartMsg').textContent = '⚠ ' + e.message; }
   finally{ if(btn) btn.disabled = false; }
 }
