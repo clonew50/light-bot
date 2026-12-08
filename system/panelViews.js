@@ -1591,6 +1591,7 @@ ${PANEL_MOTION_JS}
           <textarea id="dlCookieText" class="mono" dir="ltr" rows="4" placeholder="SID=...; HSID=...; SSID=...; __Secure-1PSID=..." style="width:100%;box-sizing:border-box;resize:vertical"></textarea>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
             <button type="button" class="btn sm primary" onclick="dlSaveCookies()">حفظ الكوكيز</button>
+            <button type="button" class="btn sm ghost" onclick="dlTestCookies()" id="dlCookieTestBtn">اختبار الكوكيز</button>
             <button type="button" class="btn sm ghost" onclick="dlClearCookies()">حذف المحفوظ</button>
             <span id="dlCookieMsg" class="muted"></span>
           </div>
@@ -1867,13 +1868,32 @@ async function dlStatus(){
 function renderDlCookieState(c){
   const el = $('dlCookieState');
   if(!el) return;
-  if(!c || !c.present){ el.textContent = 'لا توجد كوكيز محفوظة'; return; }
-  let when = '';
-  try{ when = c.updatedAt ? new Date(c.updatedAt).toLocaleDateString('ar-EG') : ''; }catch(e){}
-  const parts = [c.loggedIn ? 'جاهزة ✓' : 'محمّلة (مفيش كوكيز تسجيل دخول واضحة)'];
+  if(!c || !c.present){ el.textContent = 'لا توجد كوكيز محفوظة'; el.style.color = ''; return; }
+  // The backend only says "verified" after YouTube actually accepted the file,
+  // so an old/rejected file can never show as ready here.
+  const parts = [c.healthText || 'محمّلة'];
   if(c.count) parts.push(c.count + ' كوكي');
-  if(when) parts.push('آخر تحديث ' + when);
+  try{
+    if(c.checkedAt) parts.push('اتفحصت ' + new Date(c.checkedAt).toLocaleString('ar-EG'));
+    else if(c.updatedAt) parts.push('آخر تحديث ' + new Date(c.updatedAt).toLocaleDateString('ar-EG'));
+  }catch(e){}
   el.textContent = parts.join(' · ');
+  const bad = c.health === 'rejected' || c.health === 'expired' || c.health === 'blocked';
+  el.style.color = c.health === 'verified' ? 'var(--acc)' : bad ? 'var(--err)' : '';
+}
+
+async function dlTestCookies(afterSave){
+  const msg = $('dlCookieMsg');
+  const btn = $('dlCookieTestBtn');
+  if(btn) btn.disabled = true;
+  if(msg) msg.textContent = afterSave ? 'تم الحفظ — بختبرها على يوتيوب...' : 'جاري اختبار الكوكيز على يوتيوب...';
+  try{
+    const r = await api('/api/downloads/cookies/test', {method:'POST'});
+    if(r && r.ok === false) throw new Error(r.error || 'فشل الاختبار');
+    renderDlCookieState(r);
+    if(msg) msg.textContent = (r.health === 'verified' || r.health === 'login_ok') ? 'الكوكيز شغالة ✓' : (r.healthText || 'تم الاختبار');
+  }catch(e){ if(msg) msg.textContent = '⚠ ' + e.message; }
+  finally{ if(btn) btn.disabled = false; }
 }
 
 async function dlSaveCookies(){
@@ -1885,10 +1905,11 @@ async function dlSaveCookies(){
   try{
     const r = await api('/api/downloads/cookies', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})});
     if(r && r.ok === false) throw new Error(r.error || 'فشل الحفظ');
-    if(msg) msg.textContent = 'تم حفظ ' + (r.saved || 0) + ' كوكي ✓';
+    if(msg) msg.textContent = 'تم حفظ ' + (r.saved || 0) + ' كوكي';
     if(box) box.value = '';
     renderDlCookieState(r);
     toast('تم حفظ كوكيز التحميل', 'ok');
+    dlTestCookies(true);
   }catch(e){ if(msg) msg.textContent = '⚠ ' + e.message; }
 }
 

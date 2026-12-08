@@ -28,6 +28,7 @@ import {
 	isInstallingYtDlp,
 	saveCookiesText,
 	clearCookies,
+	verifyCookies,
 } from '../lib/panelDownloads.js';
 import { rateLimit, searchVideos, searchImagesPublic, readDocumentFromUrl, makePublicDocument, generateImagePublic } from '../lib/publicTools.js';
 import {
@@ -1370,6 +1371,16 @@ export async function handleWebRequest(req, res, client, options = {}) {
 		try {
 			const summary = saveCookiesText(json?.text);
 			pushEvent(`تم حفظ كوكيز التحميل (${summary.saved} كوكي) — المواقع اللي بتحجب الخادم هتشتغل.`);
+			return sendJson(res, 200, summary);
+		} catch (e) {
+			return sendJson(res, 200, { ok: false, error: e.message });
+		}
+	}
+
+	if (req.method === 'POST' && url.pathname === '/api/downloads/cookies/test') {
+		try {
+			const summary = await verifyCookies({ force: true });
+			pushEvent(`اختبار كوكيز التحميل: ${summary.healthText || summary.health}`);
 			return sendJson(res, 200, summary);
 		} catch (e) {
 			return sendJson(res, 200, { ok: false, error: e.message });
