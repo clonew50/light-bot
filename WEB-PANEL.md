@@ -157,12 +157,23 @@ PANEL_YTDLP_PROXY=http://user:pass@host:port   # HTTP أو SOCKS5
 - زر «ابدأ التحميل» العادي بيسحب الملف على الخادم الأول (شغال مع الروابط
   المفتوحة)، ولو المزوّد رفض الطلب بتظهر رسالة بتوجّهك لزرار المتصفح.
 
-### أدوات API (كل أدوات المزوّد — 72 أداة)
+### أدوات API (كل أدوات المزوّدين — 77 أداة)
 
 قسم **«أدوات API»** في اللوحة بيشتغل على كتالوج محفوظ في
-`lib/nezukoCatalog.json` (اتولّد من `/api/list` بتاع المزوّد): ٦٤ أداة GET و٨ POST،
-مقسّمة على ١٢ قسم (ذكاء اصطناعي، توليد صور، أنمي، تحميل، ترفيه، ألعاب، معلومات،
-عشوائي، بحث، حسابات، نصوص، أدوات).
+`lib/nezukoCatalog.json`: ٧٢ أداة من Nezuko (اتولّدت من `/api/list`)،
+و٥ أدوات من Nour Dev (`https://www.nour-dev.xyz`) مضافة بإيد بأسماء
+`nour-*`، لأنها مش منشورة في كتالوج ماشيني.
+
+| أداة Nour Dev | المسار | الحالة وقت الربط |
+| --- | --- | --- |
+| `nour-gpt` | `GET /api/ai/gpt?text=` | ✅ شغالة |
+| `nour-claude` | `GET /api/ai/claude?text=` | ✅ شغالة |
+| `nour-deepseek` | `GET /api/ai/hacker?prompt=` | ⚠ بطيئة (مهلة ١٢٠ ث) وبترجع خطأ upstream من عندهم حالياً |
+| `nour-image` | `GET /api/image?Generate&prompt=` | ⚠ `502 image generation failed` من عندهم |
+| `nour-instagram` | `GET /api/Instagram/dl?url=` | ⚠ `502 upstream error` من عندهم |
+
+كل إدخال في الكتالوج يقدر يحدد `base` (مزوّده الخاص)، `fixedQuery` (زي
+`Generate`)، و`timeoutMs`، فإضافة مزوّد جديد = إدخالات في نفس الملف.
 
 - بحث بالاسم والوصف + فلتر بالقسم، والفورم بيتولّد تلقائيًا من باراميترز كل أداة
   (مع تمييز المطلوب بـ`*` والـboolean كـقائمة true/false).

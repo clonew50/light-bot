@@ -1335,7 +1335,7 @@ ${PANEL_MOTION_JS}
       <button type="button" class="side-btn" data-sec="subbots" onclick="showSection('subbots', this)"><span>البوتات الفرعية</span><span class="side-count" id="navSubCount">0</span></button>
       <button type="button" class="side-btn" data-sec="send" onclick="showSection('send', this)"><span>استوديو الإرسال</span></button>
       <button type="button" class="side-btn" data-sec="downloads" onclick="showSection('downloads', this)"><span>التحميلات</span><span class="side-count" id="navDlCount">0</span></button>
-      <button type="button" class="side-btn" data-sec="apis" onclick="showSection('apis', this)"><span>أدوات API</span><span class="side-count">72</span></button>
+      <button type="button" class="side-btn" data-sec="apis" onclick="showSection('apis', this)"><span>أدوات API</span><span class="side-count" id="navApiCount">—</span></button>
       <button type="button" class="side-btn" data-sec="bugs" onclick="showSection('bugs', this)"><span>بلاغات الأخطاء</span><span class="side-count" id="navBugCount">0</span></button>
       <button type="button" class="side-btn" data-sec="commands" onclick="showSection('commands', this)"><span>الأوامر والإحصائيات</span><span class="side-count" id="navCmdCount">0</span></button>
       <button type="button" class="side-btn" data-sec="security" onclick="showSection('security', this)"><span>الصيانة والسجل</span></button>
@@ -1637,7 +1637,7 @@ ${PANEL_MOTION_JS}
         <div class="surface-head">
           <div>
             <h2 class="surface-title">أدوات API</h2>
-            <p class="surface-sub">كل أدوات المزوّد (ذكاء اصطناعي، توليد صور، تحميل، بحث، معلومات، أدوات نص) — اختار أداة، املأ القيم، وشوف النتيجة هنا</p>
+            <p class="surface-sub">كل أدوات المزوّدين (ذكاء اصطناعي، توليد صور، تحميل، بحث، معلومات، أدوات نص) — اختار أداة، املأ القيم، وشوف النتيجة هنا</p>
           </div>
           <span class="meta-line" id="apiCount">جاري التحميل...</span>
         </div>
@@ -2069,6 +2069,7 @@ async function apiInit(){
       if(!r.ok) return;
       apiCatalog = r.apis || [];
       if($('apiCount')) $('apiCount').textContent = apiCatalog.length + ' أداة';
+      if($('navApiCount')) $('navApiCount').textContent = apiCatalog.length;
       const cat = $('apiCat');
       if(cat){
         cat.innerHTML = '<option value="">كل الأقسام</option>' + (r.categories || [])
@@ -2091,7 +2092,7 @@ function apiFilter(){
   wrap.innerHTML = items.map(function(a){
     return '<button type="button" class="btn sm ghost" style="display:block;text-align:start;overflow:hidden" data-n="' + esc(a.name) + '" onclick="apiPick(this.dataset.n)" title="' + esc(a.description) + '">'
       + '<span class="mono" style="font-size:11px">' + esc(a.name) + '</span><br>'
-      + '<span class="muted" style="font-size:11px">' + esc(a.description || '') + '</span></button>';
+      + '<span class="muted" style="font-size:11px">' + esc(a.description || '') + (a.provider ? ' · ' + esc(a.provider) : '') + '</span></button>';
   }).join('');
 }
 
@@ -2102,7 +2103,7 @@ function apiPick(name){
   if($('apiRunBox')) $('apiRunBox').classList.remove('hidden');
   if($('apiRunName')) $('apiRunName').textContent = found.name;
   if($('apiRunDesc')) $('apiRunDesc').textContent = found.description || '';
-  if($('apiRunMethod')) $('apiRunMethod').textContent = found.method;
+  if($('apiRunMethod')) $('apiRunMethod').textContent = found.method + (found.provider ? ' · ' + found.provider : '');
   if($('apiOut')) $('apiOut').textContent = '';
   if($('apiMedia')) $('apiMedia').innerHTML = '';
   if($('apiRunMsg')) $('apiRunMsg').textContent = '';

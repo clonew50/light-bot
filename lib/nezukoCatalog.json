@@ -1324,5 +1324,84 @@
     "required": true
    }
   ]
+ },
+ {
+  "name": "nour-gpt",
+  "path": "/api/ai/gpt",
+  "category": "ai",
+  "method": "GET",
+  "description": "دردشة GPT-4o mini — Nour Dev (JSON)",
+  "params": [
+   {
+    "name": "text",
+    "type": "string",
+    "required": true
+   }
+  ],
+  "base": "https://www.nour-dev.xyz"
+ },
+ {
+  "name": "nour-claude",
+  "path": "/api/ai/claude",
+  "category": "ai",
+  "method": "GET",
+  "description": "دردشة Claude Haiku — Nour Dev (JSON)",
+  "params": [
+   {
+    "name": "text",
+    "type": "string",
+    "required": true
+   }
+  ],
+  "base": "https://www.nour-dev.xyz"
+ },
+ {
+  "name": "nour-deepseek",
+  "path": "/api/ai/hacker",
+  "category": "ai",
+  "method": "GET",
+  "description": "DeepSeek بأسئلة تحليلية — Nour Dev",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   }
+  ],
+  "base": "https://www.nour-dev.xyz",
+  "timeoutMs": 120000
+ },
+ {
+  "name": "nour-image",
+  "path": "/api/image",
+  "category": "aiimg",
+  "method": "GET",
+  "description": "توليد صورة من نص ويرجّع رابط مباشر — Nour Dev",
+  "params": [
+   {
+    "name": "prompt",
+    "type": "string",
+    "required": true
+   }
+  ],
+  "fixedQuery": {
+   "Generate": ""
+  },
+  "base": "https://www.nour-dev.xyz"
+ },
+ {
+  "name": "nour-instagram",
+  "path": "/api/Instagram/dl",
+  "category": "download",
+  "method": "GET",
+  "description": "تحميل فيديو/صور إنستجرام برابط مباشر — Nour Dev",
+  "params": [
+   {
+    "name": "url",
+    "type": "string",
+    "required": true
+   }
+  ],
+  "base": "https://www.nour-dev.xyz"
  }
 ]
