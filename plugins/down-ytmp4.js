@@ -1,4 +1,5 @@
 import { ytdown } from './down-ytmp3.js';
+import { sendApisMedia } from '../lib/apiFallback.js';
 
 let handler = async (m, { conn, usedPrefix, command, text }) => {
 	if (!text) throw `Usage: ${usedPrefix + command} <YouTube Video URL>`;
@@ -24,7 +25,13 @@ let handler = async (m, { conn, usedPrefix, command, text }) => {
 			{ quoted: sthumb }
 		);
 	} catch (e) {
-		return m.reply(e.message);
+		// yt-dlp محجوب؟ المزوّد يجيب نفس الفيديو من سيرفره.
+		try {
+			await sendApisMedia(conn, m, { url: text, kind: 'video' });
+			return;
+		} catch {
+			return m.reply(e.message);
+		}
 	}
 };
 

@@ -1,5 +1,6 @@
 import { toAudio } from '../lib/converter.js';
 import { downloadYouTubeMedia } from '../lib/ytdl.js';
+import { sendApisMedia } from '../lib/apiFallback.js';
 
 let handler = async (m, { conn, usedPrefix, command, text }) => {
 	if (!text) throw `Usage: ${usedPrefix + command} <YouTube Audio URL>`;
@@ -29,7 +30,13 @@ let handler = async (m, { conn, usedPrefix, command, text }) => {
 			{ quoted: sthumb }
 		);
 	} catch (e) {
-		return m.reply(e.message);
+		// yt-dlp محجوب؟ نجيب نفس الصوت من المزوّد بدل ما الأمر يفشل.
+		try {
+			await sendApisMedia(conn, m, { url: text, kind: 'audio' });
+			return;
+		} catch {
+			return m.reply(e.message);
+		}
 	}
 };
 

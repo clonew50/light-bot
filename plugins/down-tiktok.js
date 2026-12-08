@@ -1,3 +1,5 @@
+import { sendApisMedia } from '../lib/apiFallback.js';
+
 let handler = async (m, { conn, text, usedPrefix, command }) => {
 	try {
 		const input = (m.quoted ? m.quoted.text : text) || '';
@@ -92,6 +94,16 @@ Sending.....`);
 		}
 	} catch (err) {
 		console.error(err);
+		// TikWM واقع أو محجوب؟ نفس الرابط على أدوات الـAPI.
+		const link = (((m.quoted ? m.quoted.text : text) || '').match(/https?:\/\/[^\s]+/i) || [])[0];
+		if (link) {
+			try {
+				await sendApisMedia(conn, m, { url: link, kind: 'video' });
+				return;
+			} catch (fallbackError) {
+				console.error('API fallback failed:', fallbackError?.message || fallbackError);
+			}
+		}
 		return m.reply(err?.message || 'An error occurred while processing the request');
 	}
 };

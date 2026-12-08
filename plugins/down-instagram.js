@@ -1,4 +1,5 @@
 import { downloadInstagramMedia } from './ig.js';
+import { sendApisMedia } from '../lib/apiFallback.js';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
 	try {
@@ -29,6 +30,16 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 		}
 	} catch (err) {
 		console.error('Instagram Error:', err?.message || err);
+		// المحلّل المحلي فشل؟ جرّب مزوّدات الـAPI على نفس الرابط.
+		const link = (((m.quoted ? m.quoted.text : text) || '').match(/https?:\/\/[^\s]+/i) || [])[0];
+		if (link) {
+			try {
+				await sendApisMedia(conn, m, { url: link, kind: 'video' });
+				return;
+			} catch (fallbackError) {
+				console.error('API fallback failed:', fallbackError?.message || fallbackError);
+			}
+		}
 		await m.reply(typeof err === 'string' ? err : `There was an error fetching the IG media: ${err?.message || 'Unknown error'}`);
 	}
 };
